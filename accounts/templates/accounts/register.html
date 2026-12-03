@@ -6,141 +6,128 @@
 {% block extra_css %}
 <style>
     
-/* ==========================================================
-   PAGE D'INSCRIPTION - BRIGI + CHAT
-   Correction du contraste et de la lisibilité
-   ========================================================== */
+    /* ==========================================================
+    PAGE D'INSCRIPTION - BRIGI + CHAT
+    Correction du contraste et de la lisibilité
+    ========================================================== */
 
-.register-wrapper {
-    width: 100%;
-    max-width: 480px;
-    margin: 45px auto;
-    padding: 0 16px;
-    box-sizing: border-box;
-}
-
-.register-card {
-    padding: 32px;
-    border: 1px solid #dce3ef;
-    border-radius: 20px;
-    background: #ffffff;
-
-    /* Évite l'héritage d'un texte blanc du thème sombre */
-    color: #17243d;
-
-    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.08);
-}
-
-.register-heading {
-    margin: 0 0 8px;
-    color: #17243d;
-    font-size: 27px;
-    text-align: center;
-    font-weight: 800;
-}
-
-.register-description {
-    margin-bottom: 28px;
-    color: #64748b;
-    text-align: center;
-    line-height: 1.6;
-}
-
-.register-field {
-    margin-bottom: 19px;
-}
-
-.register-field label {
-    display: block;
-    margin-bottom: 8px;
-    color: #24344f;
-    font-weight: 700;
-}
-
-.register-field input {
-    display: block;
-    width: 100%;
-    min-height: 48px;
-    padding: 12px 14px;
-    border: 1px solid #cbd5e1;
-    border-radius: 11px;
-
-    background: #f8fafc;
-    color: #17243d;
-
-    font-size: 15px;
-    box-sizing: border-box;
-    transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.register-field input::placeholder {
-    color: #94a3b8;
-    opacity: 1;
-}
-
-.register-field input:focus {
-    outline: none;
-    border-color: #3478f6;
-    background: #ffffff;
-    box-shadow: 0 0 0 3px rgba(52, 120, 246, 0.15);
-}
-
-.register-submit {
-    width: 100%;
-    min-height: 49px;
-    margin-top: 8px;
-    border: none;
-    border-radius: 11px;
-
-    background: #3478f6;
-    color: #ffffff;
-
-    font-size: 16px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.2s, transform 0.2s;
-}
-
-.register-submit:hover {
-    background: #245fce;
-    transform: translateY(-1px);
-}
-
-.register-links {
-    margin-top: 24px;
-    color: #475569;
-    text-align: center;
-    line-height: 2;
-}
-
-.register-links p {
-    color: #475569;
-}
-
-.register-links a {
-    color: #2563eb;
-    font-weight: 700;
-    text-decoration: none;
-}
-
-.register-links a:hover {
-    text-decoration: underline;
-}
-
-/* Adaptation aux petits écrans */
-@media (max-width: 480px) {
     .register-wrapper {
-        margin: 25px auto;
+        width: 100%;
+        max-width: 480px;
+        margin: 45px auto;
+        padding: 0 16px;
+        box-sizing: border-box;
     }
 
+
+    /* Carte d'inscription transparente */
     .register-card {
-        padding: 23px 18px;
+        padding: 32px;
+        border: 1px solid rgba(130, 170, 255, 0.20);
+        border-radius: 20px;
+
+        background: rgba(10, 20, 48, 0.48);
+        color: #f1f5ff;
+
+        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.22);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
     }
 
     .register-heading {
-        font-size: 24px;
+        margin-bottom: 8px;
+        color: #ffffff;
+        font-size: 27px;
+        text-align: center;
     }
-}
+
+    .register-description {
+        margin-bottom: 28px;
+        color: #c3d0e8;
+        text-align: center;
+        opacity: 1;
+    }
+
+    .register-field label {
+        display: block;
+        margin-bottom: 8px;
+        color: #e7efff;
+        font-weight: 600;
+    }
+
+    .register-field input {
+        width: 100%;
+        min-height: 48px;
+        padding: 12px 14px;
+
+        border: 1px solid rgba(148, 180, 255, 0.28);
+        border-radius: 11px;
+
+        background: rgba(255, 255, 255, 0.07);
+        color: #ffffff;
+
+        font-size: 15px;
+        box-sizing: border-box;
+    }
+
+    .register-field input::placeholder {
+        color: #a8b7d2;
+        opacity: 1;
+    }
+
+    .register-field input:focus {
+        outline: none;
+        border-color: #729cff;
+        background: rgba(255, 255, 255, 0.11);
+        box-shadow: 0 0 0 3px rgba(75, 125, 255, 0.16);
+    }
+
+    .register-links,
+    .register-links p {
+        color: #c3d0e8;
+    }
+
+
+    .register-submit:hover {
+        background: #245fce;
+        transform: translateY(-1px);
+    }
+
+    .register-links {
+        margin-top: 24px;
+        color: #475569;
+        text-align: center;
+        line-height: 2;
+    }
+
+    .register-links p {
+        color: #475569;
+    }
+
+    .register-links a {
+        color: #2563eb;
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .register-links a:hover {
+        text-decoration: underline;
+    }
+
+    /* Adaptation aux petits écrans */
+    @media (max-width: 480px) {
+        .register-wrapper {
+            margin: 25px auto;
+        }
+
+        .register-card {
+            padding: 23px 18px;
+        }
+
+        .register-heading {
+            font-size: 24px;
+        }
+    }
 
 </style>
 {% endblock %}
