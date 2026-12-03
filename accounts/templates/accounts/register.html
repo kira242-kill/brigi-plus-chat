@@ -5,98 +5,143 @@
 
 {% block extra_css %}
 <style>
+    
+/* ==========================================================
+   PAGE D'INSCRIPTION - BRIGI + CHAT
+   Correction du contraste et de la lisibilité
+   ========================================================== */
+
+.register-wrapper {
+    width: 100%;
+    max-width: 480px;
+    margin: 45px auto;
+    padding: 0 16px;
+    box-sizing: border-box;
+}
+
+.register-card {
+    padding: 32px;
+    border: 1px solid #dce3ef;
+    border-radius: 20px;
+    background: #ffffff;
+
+    /* Évite l'héritage d'un texte blanc du thème sombre */
+    color: #17243d;
+
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.08);
+}
+
+.register-heading {
+    margin: 0 0 8px;
+    color: #17243d;
+    font-size: 27px;
+    text-align: center;
+    font-weight: 800;
+}
+
+.register-description {
+    margin-bottom: 28px;
+    color: #64748b;
+    text-align: center;
+    line-height: 1.6;
+}
+
+.register-field {
+    margin-bottom: 19px;
+}
+
+.register-field label {
+    display: block;
+    margin-bottom: 8px;
+    color: #24344f;
+    font-weight: 700;
+}
+
+.register-field input {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 11px;
+
+    background: #f8fafc;
+    color: #17243d;
+
+    font-size: 15px;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.register-field input::placeholder {
+    color: #94a3b8;
+    opacity: 1;
+}
+
+.register-field input:focus {
+    outline: none;
+    border-color: #3478f6;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(52, 120, 246, 0.15);
+}
+
+.register-submit {
+    width: 100%;
+    min-height: 49px;
+    margin-top: 8px;
+    border: none;
+    border-radius: 11px;
+
+    background: #3478f6;
+    color: #ffffff;
+
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s;
+}
+
+.register-submit:hover {
+    background: #245fce;
+    transform: translateY(-1px);
+}
+
+.register-links {
+    margin-top: 24px;
+    color: #475569;
+    text-align: center;
+    line-height: 2;
+}
+
+.register-links p {
+    color: #475569;
+}
+
+.register-links a {
+    color: #2563eb;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.register-links a:hover {
+    text-decoration: underline;
+}
+
+/* Adaptation aux petits écrans */
+@media (max-width: 480px) {
     .register-wrapper {
-        width: 100%;
-        max-width: 480px;
-        margin: 45px auto;
-        padding: 0 16px;
+        margin: 25px auto;
     }
 
     .register-card {
-        padding: 32px;
-        border: 1px solid var(--border-color, #dce3ef);
-        border-radius: 20px;
-        background: var(--card-bg, #ffffff);
-        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.08);
+        padding: 23px 18px;
     }
 
     .register-heading {
-        margin-bottom: 8px;
-        font-size: 27px;
-        text-align: center;
+        font-size: 24px;
     }
+}
 
-    .register-description {
-        margin-bottom: 28px;
-        text-align: center;
-        opacity: 0.75;
-    }
-
-    .register-field {
-        margin-bottom: 19px;
-    }
-
-    .register-field label {
-        display: block;
-        margin-bottom: 8px;
-        font-weight: 600;
-    }
-
-    .register-field input {
-        width: 100%;
-        min-height: 48px;
-        padding: 12px 14px;
-        border: 1px solid var(--border-color, #dce3ef);
-        border-radius: 11px;
-        background: var(--input-bg, #ffffff);
-        color: inherit;
-        font-size: 15px;
-        box-sizing: border-box;
-    }
-
-    .register-field input:focus {
-        outline: 2px solid var(--primary-color, #3478f6);
-        outline-offset: 2px;
-    }
-
-    .register-submit {
-        width: 100%;
-        min-height: 49px;
-        margin-top: 8px;
-        border: none;
-        border-radius: 11px;
-        background: var(--primary-color, #3478f6);
-        color: white;
-        font-size: 16px;
-        font-weight: 700;
-        cursor: pointer;
-    }
-
-    .register-submit:hover {
-        filter: brightness(1.08);
-    }
-
-    .register-links {
-        margin-top: 24px;
-        text-align: center;
-        line-height: 2;
-    }
-
-    .register-links a {
-        color: var(--primary-color, #3478f6);
-        font-weight: 600;
-        text-decoration: none;
-    }
-
-    @media (max-width: 480px) {
-        .register-wrapper {
-            margin: 25px auto;
-        }
-
-        .register-card {
-            padding: 23px 18px;
-        }
-    }
 </style>
 {% endblock %}
 
