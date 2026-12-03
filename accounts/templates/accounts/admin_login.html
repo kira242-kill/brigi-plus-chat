@@ -1,0 +1,102 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark" data-mode="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Accès sécurisé | Brigi + Chat</title>
+
+    <link rel="stylesheet"
+          href="{% static 'accounts/css/style.css' %}?v=20261129-admin1">
+</head>
+
+<body class="admin-login-body">
+
+    <main class="admin-login-page">
+
+        <section class="admin-login-card">
+
+            <div class="admin-login-emblem">
+                <svg viewBox="0 0 24 24"
+                     width="35"
+                     height="35"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.7"
+                     stroke-linecap="round"
+                     stroke-linejoin="round"
+                     aria-hidden="true">
+                    <path d="M12 2 20 5v6c0 5-3.4 8.5-8 11-4.6-2.5-8-6-8-11V5z"/>
+                    <rect x="8" y="10" width="8" height="6" rx="1.5"/>
+                    <path d="M10 10V8a2 2 0 0 1 4 0v2"/>
+                </svg>
+            </div>
+
+            <span class="admin-eyebrow">BRIGI + CHAT / PRIVATE ACCESS</span>
+
+            <h1>Accès sécurisé</h1>
+
+            <p class="admin-login-subtitle">
+                Authentification réservée aux comptes autorisés.
+            </p>
+
+            {% if error %}
+                <div class="admin-login-error" role="alert">
+                    {{ error }}
+                </div>
+            {% endif %}
+
+            <form method="POST" class="admin-login-form">
+
+                {% csrf_token %}
+
+                <label for="admin-username">
+                    Identifiant
+                </label>
+
+                <input
+                    type="text"
+                    name="username"
+                    id="admin-username"
+                    autocomplete="username"
+                    placeholder="Votre identifiant"
+                    required
+                    autofocus
+                >
+
+                <label for="admin-password">
+                    Mot de passe
+                </label>
+
+                <input
+                    type="password"
+                    name="password"
+                    id="admin-password"
+                    autocomplete="current-password"
+                    placeholder="Votre mot de passe"
+                    required
+                >
+
+                <button type="submit">
+                    Accéder à mon espace
+                    <span>→</span>
+                </button>
+
+            </form>
+
+            <a href="{% url 'accueil' %}" class="admin-login-back">
+                Retour
+            </a>
+
+            <div class="admin-login-footer">
+                BRIGI + CHAT · ACCÈS PRIVÉ
+            </div>
+
+        </section>
+
+    </main>
+
+</body>
+</html>

@@ -1,0 +1,141 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}Mon profil | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<div class="page-title">
+    <h1>Mon profil</h1>
+    <p>Gère ton identité et tes préférences sur Brigi + Chat.</p>
+</div>
+
+<div class="profile-layout">
+
+    <!-- Présentation du profil -->
+    <section class="card profile-summary">
+
+        <div class="profile-avatar">
+            {% if profile.photo %}
+                <img
+                    src="{% url 'profile_photo' request.user.username %}"
+                    alt="Ma photo de profil"
+                >
+            {% else %}
+                <span>{{ request.user.username|first|upper }}</span>
+            {% endif %}
+        </div>
+
+        <h2>{{ request.user.username }}</h2>
+
+        <p class="article-meta">
+            Membre depuis le {{ request.user.date_joined|date:"d/m/Y" }}
+        </p>
+
+        {% if profile.bio %}
+            <p>{{ profile.bio }}</p>
+        {% else %}
+            <p class="article-meta">Tu n'as pas encore renseigné ta biographie.</p>
+        {% endif %}
+
+        {% if profile.photo %}
+            <a
+                class="btn btn-secondary"
+                href="{% url 'download_profile_photo' request.user.username %}"
+            >
+                Télécharger ma photo
+            </a>
+        {% endif %}
+
+        <a class="btn" href="{% url 'inbox' %}">
+            Ma messagerie
+        </a>
+
+    </section>
+
+
+    <!-- Modification du profil -->
+    <section class="card">
+
+        <h2>Modifier mes informations</h2>
+
+        <form method="POST" enctype="multipart/form-data">
+
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label for="bio">Ma biographie</label>
+
+                <textarea
+                    class="form-control"
+                    id="bio"
+                    name="bio"
+                    maxlength="500"
+                    rows="5"
+                    placeholder="Présente-toi à la communauté..."
+                >{{ profile.bio }}</textarea>
+            </div>
+
+
+            <div class="form-group">
+                <label for="photo">Changer ma photo de profil</label>
+
+                <input
+                    class="form-control"
+                    type="file"
+                    id="photo"
+                    name="photo"
+                    accept="image/*"
+                >
+            </div>
+
+
+            <div class="settings-option">
+
+                <h3>Confidentialité</h3>
+
+                <label class="toggle-option">
+
+                    <input
+                        type="checkbox"
+                        name="is_public"
+                        {% if profile.is_public %}checked{% endif %}
+                    >
+
+                    <span>
+                        <strong>Profil public</strong>
+                        <small>Autoriser les autres utilisateurs à consulter mon profil.</small>
+                    </span>
+
+                </label>
+
+
+                <label class="toggle-option">
+
+                    <input
+                        type="checkbox"
+                        name="allow_photo_download"
+                        {% if profile.allow_photo_download %}checked{% endif %}
+                    >
+
+                    <span>
+                        <strong>Téléchargement de ma photo</strong>
+                        <small>Autoriser les utilisateurs connectés à télécharger ma photo de profil.</small>
+                    </span>
+
+                </label>
+
+            </div>
+
+
+            <button type="submit" class="btn">
+                Enregistrer mes modifications
+            </button>
+
+        </form>
+
+    </section>
+
+</div>
+
+{% endblock %}

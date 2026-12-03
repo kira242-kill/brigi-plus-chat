@@ -1,0 +1,200 @@
+
+{% extends "accounts/base.html" %}
+
+{% block title %}Créer un compte | Brigi + Chat{% endblock %}
+
+{% block extra_css %}
+<style>
+    .register-wrapper {
+        width: 100%;
+        max-width: 480px;
+        margin: 45px auto;
+        padding: 0 16px;
+    }
+
+    .register-card {
+        padding: 32px;
+        border: 1px solid var(--border-color, #dce3ef);
+        border-radius: 20px;
+        background: var(--card-bg, #ffffff);
+        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.08);
+    }
+
+    .register-heading {
+        margin-bottom: 8px;
+        font-size: 27px;
+        text-align: center;
+    }
+
+    .register-description {
+        margin-bottom: 28px;
+        text-align: center;
+        opacity: 0.75;
+    }
+
+    .register-field {
+        margin-bottom: 19px;
+    }
+
+    .register-field label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+    }
+
+    .register-field input {
+        width: 100%;
+        min-height: 48px;
+        padding: 12px 14px;
+        border: 1px solid var(--border-color, #dce3ef);
+        border-radius: 11px;
+        background: var(--input-bg, #ffffff);
+        color: inherit;
+        font-size: 15px;
+        box-sizing: border-box;
+    }
+
+    .register-field input:focus {
+        outline: 2px solid var(--primary-color, #3478f6);
+        outline-offset: 2px;
+    }
+
+    .register-submit {
+        width: 100%;
+        min-height: 49px;
+        margin-top: 8px;
+        border: none;
+        border-radius: 11px;
+        background: var(--primary-color, #3478f6);
+        color: white;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .register-submit:hover {
+        filter: brightness(1.08);
+    }
+
+    .register-links {
+        margin-top: 24px;
+        text-align: center;
+        line-height: 2;
+    }
+
+    .register-links a {
+        color: var(--primary-color, #3478f6);
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    @media (max-width: 480px) {
+        .register-wrapper {
+            margin: 25px auto;
+        }
+
+        .register-card {
+            padding: 23px 18px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<section class="register-wrapper">
+
+    <div class="register-card">
+
+        <h1 class="register-heading">Créer un compte</h1>
+
+        <p class="register-description">
+            Rejoins Brigi + Chat et commence à échanger avec tes amis.
+        </p>
+
+        <form method="POST" action="{% url 'register' %}">
+
+            {% csrf_token %}
+
+            <div class="register-field">
+                <label for="username">Nom d'utilisateur</label>
+
+                <input
+                    type="text"
+                    id="username"
+                    name="username"
+                    value="{{ request.POST.username|default:'' }}"
+                    placeholder="Exemple : Jordy2026"
+                    autocomplete="username"
+                    required
+                >
+            </div>
+
+            <div class="register-field">
+                <label for="email">Adresse e-mail</label>
+
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    value="{{ request.POST.email|default:'' }}"
+                    placeholder="exemple@email.com"
+                    autocomplete="email"
+                    required
+                >
+            </div>
+
+            <div class="register-field">
+                <label for="password">Mot de passe</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    placeholder="8 caractères minimum"
+                    minlength="8"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+
+            <div class="register-field">
+                <label for="password_confirm">
+                    Confirmer le mot de passe
+                </label>
+
+                <input
+                    type="password"
+                    id="password_confirm"
+                    name="password_confirm"
+                    placeholder="Saisis à nouveau ton mot de passe"
+                    minlength="8"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="register-submit">
+                Créer mon compte
+            </button>
+
+        </form>
+
+        <div class="register-links">
+
+            <p>
+                Tu as déjà un compte ?
+                <a href="{% url 'login' %}">Se connecter</a>
+            </p>
+
+            <a href="{% url 'accueil' %}">
+                Retour à l'accueil
+            </a>
+
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}

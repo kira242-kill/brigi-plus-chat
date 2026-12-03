@@ -1,0 +1,12 @@
+{% extends 'accounts/admin_base.html' %}
+{% block title %}Assistance · Administration{% endblock %}
+{% block page_heading %}Assistance aux membres{% endblock %}
+{% block admin_content %}
+<section class="admin-page-intro"><div><span class="admin-kicker">SERVICE UTILISATEUR</span><h2>Conversations d'assistance</h2><p>Ouvre une conversation pour lire les échanges et répondre au membre.</p></div><span class="admin-count-pill">{{ page_obj.paginator.count }} conversation(s)</span></section>
+<div class="admin-panel admin-table-panel"><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Utilisateur</th><th>Dernier message</th><th>Dernière activité</th><th>Non lus</th><th></th></tr></thead><tbody>
+{% for thread in page_obj %}
+<tr><td><div class="table-user"><span class="table-avatar">{{ thread.username|first|upper }}</span><span><strong>{{ thread.username }}</strong><small>{{ thread.email|default:'E-mail absent' }}</small></span></div></td><td>{{ thread.latest_support_message|default:'—'|truncatechars:95 }}</td><td>{{ thread.last_support_at|date:'d/m/Y H:i' }}</td><td>{% if thread.unread_support_count %}<span class="admin-status status-pending">{{ thread.unread_support_count }} non lu(s)</span>{% else %}<span class="admin-muted">0</span>{% endif %}</td><td><a class="admin-button button-primary" href="{% url 'admin_support_conversation' thread.id %}">Ouvrir</a></td></tr>
+{% empty %}<tr><td colspan="5" class="admin-empty-cell">Aucune demande d'assistance pour le moment.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% include 'accounts/admin_pagination.html' %}
+{% endblock %}

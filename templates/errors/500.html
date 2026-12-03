@@ -1,0 +1,13 @@
+{% extends "errors/base_error.html" %}
+
+{% block title %}Erreur serveur | Brigi + Chat{% endblock %}
+
+{% block error_content %}
+    <!-- Erreur interne du serveur. -->
+    <h1 class="code">500</h1>
+    <h1>Une erreur est survenue</h1>
+    <p class="description">
+        Notre serveur rencontre actuellement un problème.
+        Veuillez réessayer ultérieurement.
+    </p>
+{% endblock %}

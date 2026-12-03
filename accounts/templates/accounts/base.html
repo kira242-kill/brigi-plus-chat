@@ -1,0 +1,409 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr"
+      data-theme="{{ request.user.profile.theme|default:'glacier' }}"
+      data-mode="{{ request.user.profile.theme_mode|default:'dark' }}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#080D25">
+    <meta name="description" content="Brigi + Chat — Connectez-vous, échangez et partagez.">
+
+    <title>{% block title %}Brigi + Chat{% endblock %}</title>
+
+    <!-- Feuille de style principale -->
+    <link rel="stylesheet"
+          href="{% static 'accounts/css/style.css' %}?v=20261202-comments-modal">
+
+    {% block extra_css %}{% endblock %}
+</head>
+
+<body class="brigi-app">
+
+    <!-- ==================================================
+         ARRIÈRE-PLAN FUTURISTE
+    =================================================== -->
+
+    <div class="app-background" aria-hidden="true">
+        <div class="background-orb orb-one"></div>
+        <div class="background-orb orb-two"></div>
+        <div class="background-grid"></div>
+    </div>
+
+
+    <!-- ==================================================
+         EN-TÊTE ET NAVIGATION
+    =================================================== -->
+
+    <header class="site-header">
+
+        <div class="header-inner">
+
+            <!-- LOGO -->
+            <div class="header-brand">
+                <a href="{% url 'accueil' %}" class="brand">
+                    <span class="brand-symbol">B</span>
+                    <span class="brand-name">BRIGI<span>+</span>CHAT</span>
+                </a>
+            </div>
+
+
+            <!-- NAVIGATION PRINCIPALE -->
+            <nav class="desktop-navigation" aria-label="Navigation principale">
+
+                <a href="{% url 'accueil' %}" class="nav-link">
+                    Accueil
+                </a>
+
+                {% if user.is_authenticated %}
+
+                    <a href="{% url 'inbox' %}" class="nav-link">
+                        Messages
+                    </a>
+
+                    <a href="{% url 'notifications' %}"
+                       class="nav-link notification-nav">
+
+                        Notifications
+
+                        {% if unread_notifications_count %}
+                            <span class="notification-badge">
+                                {{ unread_notifications_count }}
+                            </span>
+                        {% endif %}
+
+                    </a>
+
+                    <a href="{% url 'create_article' %}" class="nav-link">
+                        Publier
+                    </a>
+
+                    <a href="{% url 'create_group' %}" class="nav-link">
+                        Groupes
+                    </a>
+
+                {% endif %}
+
+            </nav>
+
+
+            <!-- ACTIONS DU COMPTE -->
+            <div class="header-actions">
+
+                {% if user.is_authenticated %}
+
+                    <!-- PROFIL -->
+                    <a href="{% url 'my_profile' %}" class="header-user-profile">
+
+                        {% if user.profile.photo %}
+
+                            <img
+                                src="{% url 'profile_photo' user.username %}"
+                                alt="Photo de profil de {{ user.username }}"
+                                class="header-avatar"
+                            >
+
+                        {% else %}
+
+                            <span class="header-avatar avatar-placeholder">
+                                {{ user.username|first|upper }}
+                            </span>
+
+                        {% endif %}
+
+                        <span class="header-username">
+                            {{ user.username }}
+                        </span>
+
+                    </a>
+
+
+                    
+                    <!-- MODE CLAIR / SOMBRE -->
+                    <form
+                        method="post"
+                        action="{% url 'change_theme_mode' %}"
+                        data-theme-ajax="mode"
+                        class="theme-mode-form"
+                    >
+                        {% csrf_token %}
+
+                        <input
+                            type="hidden"
+                            name="mode"
+                            value="{% if user.profile.theme_mode == 'light' %}dark{% else %}light{% endif %}"
+                        >
+
+                        <button
+                            type="submit"
+                            class="theme-mode-button"
+                            aria-label="Changer le mode d'affichage"
+                            title="Changer le mode d'affichage"
+                        >
+                            <span class="theme-mode-icon">◐</span>
+                        </button>
+                    </form>
+
+                    <!-- CHOIX DE LA PALETTE -->
+                    <form
+                        method="post"
+                        action="{% url 'change_theme' %}"
+                        data-theme-ajax="palette"
+                        class="theme-palette-form"
+                    >
+                        {% csrf_token %}
+
+                        <select
+                            name="theme"
+                            class="theme-palette-select"
+                            data-theme-palette-select
+                            aria-label="Choisir une palette"
+                        >
+                            <option value="glacier"
+                                {% if user.profile.theme == 'glacier' %}selected{% endif %}>
+                                Glacier
+                            </option>
+
+                            <option value="abyss"
+                                {% if user.profile.theme == 'abyss' %}selected{% endif %}>
+                                Abyss
+                            </option>
+
+                            <option value="nebuleuse"
+                                {% if user.profile.theme == 'nebuleuse' %}selected{% endif %}>
+                                Nébuleuse
+                            </option>
+
+                            <option value="pulse"
+                                {% if user.profile.theme == 'pulse' %}selected{% endif %}>
+                                Pulse
+                            </option>
+                        </select>
+                    </form>
+
+
+
+                    <!-- DÉCONNEXION -->
+                    <form method="post"
+                          action="{% url 'logout' %}"
+                          class="logout-form">
+
+                        {% csrf_token %}
+
+                        <button type="submit" class="logout-button">
+                            Déconnexion
+                        </button>
+
+                    </form>
+
+                {% else %}
+
+                    <a href="{% url 'login' %}" class="header-login">
+                        Connexion
+                    </a>
+
+                    <a href="{% url 'register' %}" class="header-register">
+                        Inscription
+                    </a>
+
+                {% endif %}
+
+
+                <!-- BOUTON MENU MOBILE -->
+                <button
+                    type="button"
+                    class="mobile-menu-button"
+                    data-mobile-menu-toggle
+                    aria-label="Ouvrir le menu"
+                    aria-expanded="false"
+                    aria-controls="mobile-site-menu">
+
+                    <span></span>
+                    <span></span>
+                    <span></span>
+
+                </button>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================================
+             NAVIGATION MOBILE
+        =================================================== -->
+
+        <nav id="mobile-site-menu"
+             class="mobile-site-menu"
+             aria-label="Navigation mobile">
+
+            <a href="{% url 'accueil' %}" class="mobile-nav-link">
+                Accueil
+            </a>
+
+            {% if user.is_authenticated %}
+
+                <a href="{% url 'inbox' %}" class="mobile-nav-link">
+                    Messages
+                </a>
+
+                <a href="{% url 'notifications' %}" class="mobile-nav-link">
+
+                    Notifications
+
+                    {% if unread_notifications_count %}
+                        <span class="notification-badge">
+                            {{ unread_notifications_count }}
+                        </span>
+                    {% endif %}
+
+                </a>
+
+                <a href="{% url 'create_article' %}" class="mobile-nav-link">
+                    Publier un article
+                </a>
+
+                <a href="{% url 'create_group' %}" class="mobile-nav-link">
+                    Groupes
+                </a>
+
+                <a href="{% url 'my_profile' %}" class="mobile-nav-link">
+                    Mon profil
+                </a>
+
+                <a href="{% url 'password_change' %}" class="mobile-nav-link">
+                    Modifier mon mot de passe
+                </a>
+
+                <form method="post"
+                      action="{% url 'logout' %}"
+                      class="mobile-logout-form">
+
+                    {% csrf_token %}
+
+                    <button type="submit" class="mobile-logout-button">
+                        Déconnexion
+                    </button>
+
+                </form>
+
+            {% else %}
+
+                <a href="{% url 'login' %}" class="mobile-nav-link">
+                    Connexion
+                </a>
+
+                <a href="{% url 'register' %}" class="mobile-nav-link">
+                    Inscription
+                </a>
+
+            {% endif %}
+
+        </nav>
+
+    </header>
+
+
+    <!-- ==================================================
+         CONTENU DES PAGES
+    =================================================== -->
+
+    <main class="site-main">
+
+        <!-- MESSAGES DJANGO -->
+        {% if messages %}
+
+            <section class="flash-messages"
+                     aria-label="Messages système">
+
+                {% for message in messages %}
+
+                    <div class="flash-message flash-{{ message.tags }}">
+
+                        <span>{{ message }}</span>
+
+                        <button
+                            type="button"
+                            class="flash-close"
+                            aria-label="Fermer">
+                            ×
+                        </button>
+
+                    </div>
+
+                {% endfor %}
+
+            </section>
+
+        {% endif %}
+
+
+        <!-- CONTENU PROPRE À CHAQUE PAGE -->
+        {% block content %}
+        {% endblock %}
+
+    </main>
+
+
+    <!-- ==================================================
+         PIED DE PAGE
+    =================================================== -->
+
+    <footer class="site-footer">
+
+        <div class="footer-inner">
+
+            <a href="{% url 'accueil' %}" class="footer-brand">
+                BRIGI<span>+</span>CHAT
+            </a>
+
+            <p>
+                Connecter les personnes. Partager les idées.
+            </p>
+
+            <span class="footer-copyright">
+                © {% now "Y" %} Brigi + Chat
+            </span>
+
+            
+                <!-- Accès discret à la connexion administrative -->
+                <a href="{% url 'admin_login' %}"
+                class="admin-security-icon"
+                title="Accès sécurisé"
+                aria-label="Connexion administrative">
+
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+
+                        <rect x="3" y="11" width="18" height="11" rx="2"/>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+
+                </a>
+
+
+        </div>
+
+    </footer>
+
+
+    <!-- ==================================================
+         JAVASCRIPT
+    =================================================== -->
+
+    <script src="{% static 'accounts/js/brigi.js' %}?v=20261202-fix-themes-comments" defer></script>
+
+    {% block extra_js %}{% endblock %}
+
+</body>
+</html>

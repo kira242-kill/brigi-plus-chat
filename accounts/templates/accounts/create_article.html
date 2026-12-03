@@ -1,0 +1,33 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}Nouvelle publication | Brigi + Chat{% endblock %}
+
+{% block content %}
+<div class="detail-topbar"><a class="back-link" href="{% url 'accueil' %}">← Retour au fil</a></div>
+<section class="card form-card publish-card">
+    <div class="composer-heading"><span class="eyebrow">PARTAGER AVEC LA COMMUNAUTÉ</span><h1>Créer une publication</h1><p>Une idée, une image ou une vidéo : à toi de jouer.</p></div>
+    <form method="POST" enctype="multipart/form-data" action="{% url 'create_article' %}">
+        {% csrf_token %}
+        <label class="sr-only" for="title">Titre de la publication</label>
+        <input class="form-control title-input" type="text" name="title" id="title" maxlength="200" placeholder="Ajouter un titre (facultatif)">
+        <label class="sr-only" for="content">Ton texte</label>
+        <textarea class="form-control publish-textarea" name="content" id="content" rows="3" data-autogrow placeholder="Qu'aimerais-tu partager avec la communauté ?"></textarea>
+
+        <input class="visually-hidden-file" type="file" name="image" id="article-image" accept="image/*" data-file-input>
+        <input class="visually-hidden-file" type="file" name="video" id="article-video" accept="video/*" data-file-input>
+        <div class="publish-tools">
+            <div class="attachment-menu-wrap">
+                <button class="tool-button" type="button" data-menu-toggle aria-expanded="false" aria-controls="publish-attachment-menu"><span>＋</span> Ajouter un média</button>
+                <div class="attachment-menu" id="publish-attachment-menu" hidden>
+                    <button type="button" data-file-picker="article-image">▧ Photo</button>
+                    <button type="button" data-file-picker="article-video">▷ Vidéo</button>
+                </div>
+            </div>
+            <label class="download-option"><input type="checkbox" name="allow_download"><span>Autoriser le téléchargement</span></label>
+        </div>
+        <div class="selected-file-name" data-file-name hidden></div>
+        <p class="file-hint">Choisis une image ou une vidéo, pas les deux.</p>
+        <div class="publish-footer"><a class="text-link" href="{% url 'accueil' %}">Annuler</a><button class="btn" type="submit">Publier</button></div>
+    </form>
+</section>
+{% endblock %}

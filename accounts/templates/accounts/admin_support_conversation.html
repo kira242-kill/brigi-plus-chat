@@ -1,0 +1,22 @@
+{% extends 'accounts/admin_base.html' %}
+{% block title %}Conversation avec {{ target_user.username }} · Assistance{% endblock %}
+{% block page_heading %}Conversation d'assistance{% endblock %}
+{% block admin_content %}
+<section class="admin-page-intro"><div><span class="admin-kicker">ASSISTANCE / MEMBRE</span><h2>{{ target_user.username }}</h2><p>{{ target_user.email|default:'Aucune adresse e-mail renseignée' }}</p></div><a class="admin-button button-secondary" href="{% url 'admin_support' %}">← Toutes les conversations</a></section>
+<section class="admin-panel admin-chat-panel">
+    <div class="admin-chat-history">
+        {% for message in support_messages %}
+        <div class="admin-chat-message {% if message.sender.is_staff %}from-admin{% else %}from-user{% endif %}">
+            <div class="admin-chat-meta"><strong>{% if message.sender.is_staff %}Administration{% else %}{{ message.sender.username }}{% endif %}</strong><small>{{ message.created_at|date:'d/m/Y à H:i' }}</small></div>
+            <p>{{ message.content|linebreaksbr }}</p>
+        </div>
+        {% empty %}<p class="admin-empty">Cette conversation ne contient aucun message.</p>{% endfor %}
+    </div>
+    <form class="admin-reply-form" method="post" action="{% url 'admin_reply_support' target_user.id %}">
+        {% csrf_token %}
+        <label for="supportReply">Votre réponse</label>
+        <textarea id="supportReply" name="content" rows="4" placeholder="Écrire une réponse au membre..." required></textarea>
+        <button class="admin-button button-primary" type="submit">Envoyer la réponse</button>
+    </form>
+</section>
+{% endblock %}

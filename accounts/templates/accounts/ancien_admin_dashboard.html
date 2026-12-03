@@ -1,0 +1,388 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}Administration | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<div class="admin-dashboard">
+
+    <!-- EN-TÊTE -->
+    <header class="admin-hero">
+
+        <div>
+            <span class="admin-eyebrow">BRIGI + CHAT / CONTROL CENTER</span>
+            <h1>Administration<span>.</span></h1>
+            <p>Bienvenue dans ton espace de gestion et de supervision.</p>
+
+            <div class="admin-security-label">
+                <span></span>
+                SESSION ADMINISTRATEUR AUTORISÉE
+            </div>
+        </div>
+
+        <div class="admin-hero-icon">⌘</div>
+
+    </header>
+
+
+    <!-- STATISTIQUES -->
+    <section class="admin-stat-grid">
+
+        <article class="admin-stat-card">
+            <span class="admin-stat-icon">♧</span>
+            <small>UTILISATEURS</small>
+            <strong>{{ total_users }}</strong>
+            <span class="admin-stat-description">Comptes enregistrés</span>
+        </article>
+
+        <article class="admin-stat-card">
+            <span class="admin-stat-icon">▤</span>
+            <small>PUBLICATIONS</small>
+            <strong>{{ total_articles }}</strong>
+            <span class="admin-stat-description">Articles enregistrés</span>
+        </article>
+
+        <article class="admin-stat-card">
+            <span class="admin-stat-icon">♥</span>
+            <small>J'AIME</small>
+            <strong>{{ total_likes }}</strong>
+            <span class="admin-stat-description">Réactions enregistrées</span>
+        </article>
+
+        <article class="admin-stat-card">
+            <span class="admin-stat-icon">▱</span>
+            <small>COMMENTAIRES</small>
+            <strong>{{ total_comments }}</strong>
+            <span class="admin-stat-description">Commentaires publiés</span>
+        </article>
+
+        <article class="admin-stat-card">
+            <span class="admin-stat-icon">♧</span>
+            <small>GROUPES</small>
+            <strong>{{ total_groups }}</strong>
+            <span class="admin-stat-description">Groupes créés</span>
+        </article>
+
+        <article class="admin-stat-card">
+            <span class="admin-stat-icon">✉</span>
+            <small>MESSAGES</small>
+            <strong>{{ total_messages }}</strong>
+            <span class="admin-stat-description">Messages enregistrés</span>
+        </article>
+
+    </section>
+
+
+    <!-- NAVIGATION ADMINISTRATIVE -->
+    <section class="admin-section">
+
+        <div class="admin-section-heading">
+            <div>
+                <span class="admin-eyebrow">MANAGEMENT TOOLS</span>
+                <h2>Centre de gestion</h2>
+            </div>
+        </div>
+
+        <div class="admin-tools-grid">
+
+            <a href="#admin-users" class="admin-tool-card">
+                <span>♧</span>
+                <strong>Classement des utilisateurs</strong>
+                <small>Consulter les comptes les plus appréciés</small>
+                <b>Consulter →</b>
+            </a>
+
+            <a href="#admin-content" class="admin-tool-card">
+                <span>▤</span>
+                <strong>Publications populaires</strong>
+                <small>Suivre les contenus de la communauté</small>
+                <b>Consulter →</b>
+            </a>
+
+            <a href="{% url 'admin_reports' %}" class="admin-tool-card">
+                <span>⚑</span>
+                <strong>Signalements</strong>
+                <small>Examiner les contenus signalés</small>
+                <b>Ouvrir →</b>
+            </a>
+
+            <a href="#admin-support" class="admin-tool-card">
+                <span>◉</span>
+                <strong>Support utilisateurs</strong>
+                <small>Consulter les demandes d'assistance</small>
+                <b>Consulter →</b>
+            </a>
+
+        </div>
+
+    </section>
+
+
+    <!-- UTILISATEURS -->
+    <section class="admin-panel" id="admin-users">
+
+        <div class="admin-section-heading">
+
+            <div>
+                <span class="admin-eyebrow">COMMUNITY MEMBERS</span>
+                <h2>Utilisateurs les plus appréciés</h2>
+            </div>
+
+        </div>
+
+        <div class="admin-table-wrapper">
+
+            <table class="admin-table">
+
+                <thead>
+                    <tr>
+                        <th>Utilisateur</th>
+                        <th>J'aime reçus</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for member in top_users %}
+
+                        <tr>
+                            <td>
+                                <strong>{{ member.username }}</strong>
+                            </td>
+
+                            <td>
+                                <span class="admin-number">
+                                    {{ member.received_likes }}
+                                </span>
+                            </td>
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+                            <td colspan="2">Aucun utilisateur disponible.</td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </section>
+
+
+    <!-- PUBLICATIONS POPULAIRES -->
+    <section class="admin-panel" id="admin-content">
+
+        <div class="admin-section-heading">
+
+            <div>
+                <span class="admin-eyebrow">CONTENT MONITORING</span>
+                <h2>Publications populaires</h2>
+            </div>
+
+        </div>
+
+        <div class="admin-table-wrapper">
+
+            <table class="admin-table">
+
+                <thead>
+                    <tr>
+                        <th>Publication</th>
+                        <th>Auteur</th>
+                        <th>J'aime</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for article in top_articles %}
+
+                        <tr>
+
+                            <td>
+                                <a href="{% url 'article_detail' article.id %}">
+                                    {{ article.title|truncatechars:45 }}
+                                </a>
+                            </td>
+
+                            <td>{{ article.author.username }}</td>
+
+                            <td>
+                                <span class="admin-number">
+                                    {{ article.total_likes }}
+                                </span>
+                            </td>
+
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+                            <td colspan="3">Aucune publication disponible.</td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </section>
+
+
+    <!-- SIGNALEMENTS -->
+    <section class="admin-panel">
+
+        <div class="admin-section-heading">
+
+            <div>
+                <span class="admin-eyebrow">MODERATION CENTER</span>
+                <h2>Derniers signalements</h2>
+            </div>
+
+            <a href="{% url 'admin_reports' %}" class="admin-text-link">
+                Tous les signalements →
+            </a>
+
+        </div>
+
+        {% for report in reports %}
+
+            <article class="admin-list-item">
+
+                <div>
+                    <strong>{{ report.reporter.username }}</strong>
+
+                    <p>{{ report.reason|truncatechars:150 }}</p>
+
+                    <small>
+                        {% if report.article %}
+                            Publication : {{ report.article.title|truncatechars:45 }}
+                        {% elif report.comment %}
+                            Commentaire signalé
+                        {% else %}
+                            Contenu signalé
+                        {% endif %}
+                    </small>
+
+                </div>
+
+                <span class="admin-warning-label">
+                    À examiner
+                </span>
+
+            </article>
+
+        {% empty %}
+
+            <div class="admin-empty">
+                Aucun signalement en attente.
+            </div>
+
+        {% endfor %}
+
+        <a href="{% url 'admin_reports' %}" class="admin-bottom-link">
+            Accéder à la modération →
+        </a>
+
+    </section>
+
+
+    <!-- SUPPORT -->
+    <section class="admin-panel" id="admin-support">
+
+        <div class="admin-section-heading">
+
+            <div>
+                <span class="admin-eyebrow">USER ASSISTANCE</span>
+                <h2>Dernières demandes de support</h2>
+            </div>
+
+        </div>
+
+        {% for support_message in support_messages %}
+
+            <article class="admin-support-item">
+
+                <div class="admin-support-heading">
+
+                    <strong>
+                        {{ support_message.user.username }}
+                    </strong>
+
+                    <small>
+                        {{ support_message.created_at|date:"d/m/Y à H:i" }}
+                    </small>
+
+                </div>
+
+                <p>{{ support_message.content|truncatechars:180 }}</p>
+
+                <details class="admin-reply-details">
+
+                    <summary>Répondre à cet utilisateur</summary>
+
+                    <form method="POST"
+                          action="{% url 'admin_reply_support' support_message.user_id %}">
+
+                        {% csrf_token %}
+
+                        <textarea
+                            name="content"
+                            rows="3"
+                            placeholder="Écrire une réponse..."
+                            required
+                        ></textarea>
+
+                        <button class="admin-submit-button" type="submit">
+                            Envoyer la réponse
+                        </button>
+
+                    </form>
+
+                </details>
+
+            </article>
+
+        {% empty %}
+
+            <div class="admin-empty">
+                Aucune demande de support pour le moment.
+            </div>
+
+        {% endfor %}
+
+    </section>
+
+
+    <!-- ACTIVITÉ -->
+    <section class="admin-activity-panel">
+
+        <span class="admin-eyebrow">PLATFORM ACTIVITY</span>
+
+        <h2>Activité cumulée</h2>
+
+        <strong>{{ total_activity_seconds }} secondes</strong>
+
+        <p>
+            Durée totale enregistrée à partir des sessions utilisateurs.
+        </p>
+
+    </section>
+
+
+    <footer class="admin-footer">
+        BRIGI + CHAT · ADMINISTRATION PRIVÉE
+    </footer>
+
+</div>
+
+{% endblock %}

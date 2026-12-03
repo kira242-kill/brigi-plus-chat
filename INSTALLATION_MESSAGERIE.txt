@@ -1,0 +1,74 @@
+BRIGI + CHAT — MISE À JOUR DE LA MESSAGERIE
+============================================
+
+Fonctions incluses
+------------------
+- Onglets Tous / Non lus / Groupes / Contacts dans la boîte de réception.
+- Affichage des contacts acceptés pour démarrer une conversation.
+- Effacer une discussion uniquement pour l'utilisateur connecté.
+- Masquer un message individuel uniquement pour soi.
+- Modifier le texte de ses propres messages (indication « Modifié »).
+- Onglets Messages / Médias / Documents dans les groupes.
+- Aperçu protégé des médias partagés dans un groupe.
+- Conservation des paramètres éphémères existants.
+
+IMPORTANT
+---------
+Cette mise à jour ne réalise PAS encore le chiffrement de bout en bout MLS.
+Les contenus restent stockés selon le fonctionnement actuel de Message.content et
+Message.attachment. Ne présentez pas encore cette version comme une messagerie E2EE.
+
+Les deux nouveaux modèles et le champ edited_at nécessitent une migration Django.
+Aucun fichier de migration n'est fourni : la migration doit être générée dans le
+projet local afin de respecter l'historique réel de la base de données.
+
+Installation
+------------
+1. Faire une sauvegarde du projet ET de db.sqlite3.
+2. Extraire le ZIP dans le dossier qui contient manage.py :
+   C:\Users\ajc\Desktop\Django_2027\article_community
+3. Autoriser le remplacement des fichiers correspondants.
+4. Dans CMD, se placer dans :
+   C:\Users\ajc\Desktop\Django_2027\article_community
+5. Exécuter dans cet ordre :
+
+   ..\mv\Scripts\activate
+   python manage.py makemigrations accounts
+   python manage.py migrate
+   python manage.py check
+   python manage.py runserver
+
+6. Faire Ctrl + F5 dans le navigateur.
+
+Comportements
+-------------
+- « Supprimer pour moi » ajoute un masquage individuel; le message n'est pas
+  supprimé de la base et reste visible aux autres participants.
+- « Effacer » enregistre une date d'effacement personnelle. Les messages
+  antérieurs à cette date sont masqués pour cet utilisateur. Un nouveau message
+  postérieur à cette date fait réapparaître la conversation dans sa liste.
+- La modification est réservée à l'expéditeur. Les messages éphémères expirés
+  ne peuvent plus être modifiés.
+- Les médias de groupe sont affichés dans l'onglet Médias; les autres fichiers
+  apparaissent dans Documents.
+
+Vérifications recommandées après installation
+----------------------------------------------
+1. Vérifier qu'une conversation privée apparaît dans Tous.
+2. Envoyer un message depuis le second compte et vérifier le compteur Non lus.
+3. Modifier un message : le texte doit changer et l'étiquette « Modifié » apparaître.
+4. Supprimer pour moi : le message doit disparaître uniquement du compte connecté.
+5. Effacer la discussion : l'historique local doit se vider; l'autre compte doit
+   toujours conserver ses messages.
+6. Envoyer une nouvelle photo, une vidéo et un document dans un groupe; vérifier
+   les onglets Médias et Documents.
+7. Vérifier que les réglages éphémères déjà existants fonctionnent encore.
+
+Validation réalisée ici
+-----------------------
+- Compilation syntaxique Python : réussie.
+- Vérification syntaxique JavaScript (node --check) : réussie.
+- Vérification statique des noms de routes, vues et modèles : réussie.
+- Le contrôle Django manage.py check et les tests en base SQLite doivent être
+  exécutés sur le poste local, car l'environnement de préparation ne contient
+  pas Django ni la base de données du projet.

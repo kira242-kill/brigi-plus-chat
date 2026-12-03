@@ -1,0 +1,50 @@
+{% extends 'accounts/admin_base.html' %}
+{% block title %}Tableau de bord · Administration{% endblock %}
+{% block page_heading %}Vue d'ensemble{% endblock %}
+{% block admin_content %}
+<section class="admin-welcome">
+    <div><span class="admin-kicker">CENTRE DE CONTRÔLE</span><h2>Bonjour, {{ request.user.username }}.</h2><p>Voici l'activité générale de Brigi + Chat.</p></div>
+    <span class="admin-live-pill"><i></i> Système opérationnel</span>
+</section>
+
+<section class="admin-stat-grid">
+    <article class="admin-stat"><span class="stat-icon">♙</span><span class="stat-label">Utilisateurs</span><strong>{{ total_users|default:0 }}</strong><small>Comptes enregistrés</small></article>
+    <article class="admin-stat"><span class="stat-icon">▤</span><span class="stat-label">Publications</span><strong>{{ total_articles|default:0 }}</strong><small>Articles créés</small></article>
+    <article class="admin-stat"><span class="stat-icon">♥</span><span class="stat-label">J'aime</span><strong>{{ total_likes|default:0 }}</strong><small>Réactions enregistrées</small></article>
+    <article class="admin-stat"><span class="stat-icon">☷</span><span class="stat-label">Commentaires</span><strong>{{ total_comments|default:0 }}</strong><small>Conversations publiques</small></article>
+    <article class="admin-stat"><span class="stat-icon">▣</span><span class="stat-label">Groupes</span><strong>{{ total_groups|default:0 }}</strong><small>Groupes créés</small></article>
+    <article class="admin-stat"><span class="stat-icon">✉</span><span class="stat-label">Messages</span><strong>{{ total_messages|default:0 }}</strong><small>Messages échangés</small></article>
+</section>
+
+<section class="admin-two-columns">
+    <article class="admin-panel">
+        <div class="admin-panel-heading"><div><span class="admin-kicker">COMMUNAUTÉ</span><h3>Utilisateurs les plus appréciés</h3></div><a class="admin-text-link" href="{% url 'admin_users' %}">Tous les utilisateurs →</a></div>
+        {% for item in top_users %}
+            <div class="admin-ranking-row"><span class="ranking-number">{{ forloop.counter }}</span><div class="ranking-main"><strong>{{ item.username }}</strong><small>{{ item.email|default:'Adresse e-mail non renseignée' }}</small></div><span class="ranking-score">{{ item.received_likes|default:0 }} ♥</span></div>
+        {% empty %}<p class="admin-empty">Aucun utilisateur à afficher.</p>{% endfor %}
+    </article>
+
+    <article class="admin-panel">
+        <div class="admin-panel-heading"><div><span class="admin-kicker">CONTENU</span><h3>Publications populaires</h3></div><a class="admin-text-link" href="{% url 'admin_articles' %}">Toutes les publications →</a></div>
+        {% for item in top_articles %}
+            <div class="admin-ranking-row"><span class="ranking-number">{{ forloop.counter }}</span><div class="ranking-main"><strong>{{ item.title|default:'Publication sans titre'|truncatechars:42 }}</strong><small>Par {{ item.author.username }}</small></div><span class="ranking-score">{{ item.total_likes|default:0 }} ♥</span></div>
+        {% empty %}<p class="admin-empty">Aucune publication à afficher.</p>{% endfor %}
+    </article>
+</section>
+
+<section class="admin-two-columns">
+    <article class="admin-panel">
+        <div class="admin-panel-heading"><div><span class="admin-kicker">MODÉRATION</span><h3>Signalements en attente</h3></div><a class="admin-text-link" href="{% url 'admin_reports' %}">Ouvrir →</a></div>
+        {% for report in reports|slice:':5' %}
+            <div class="admin-compact-row"><div><strong>{{ report.reporter.username }}</strong><small>{{ report.reason|truncatechars:85 }}</small></div><span class="admin-status status-pending">À traiter</span></div>
+        {% empty %}<p class="admin-empty">Aucun signalement en attente.</p>{% endfor %}
+    </article>
+
+    <article class="admin-panel">
+        <div class="admin-panel-heading"><div><span class="admin-kicker">RELATION UTILISATEUR</span><h3>Dernières demandes d'assistance</h3></div><a class="admin-text-link" href="{% url 'admin_support' %}">Ouvrir →</a></div>
+        {% for item in support_messages|slice:':5' %}
+            <div class="admin-compact-row"><div><strong>{{ item.user.username }}</strong><small>{{ item.content|truncatechars:85 }}</small></div><a class="admin-small-link" href="{% url 'admin_support_conversation' item.user.id %}">Répondre</a></div>
+        {% empty %}<p class="admin-empty">Aucune demande d'assistance récente.</p>{% endfor %}
+    </article>
+</section>
+{% endblock %}

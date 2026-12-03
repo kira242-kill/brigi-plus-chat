@@ -1,0 +1,114 @@
+BRIGI + CHAT — MESSAGES ÉPHÉMÈRES, MOT DE PASSE ET THÈMES SANS RECHARGEMENT
+
+CONTENU
+- Activation/désactivation des messages éphémères par conversation privée et par groupe.
+- Trois déclencheurs : à l'envoi, à la réception et à la lecture.
+- Durée par défaut configurable : 30 secondes, 1 minute, 5 minutes, 1 heure, 24 heures ou 7 jours.
+- Possibilité de choisir une durée différente pour un message particulier lorsque l'éphémère est activé.
+- Retrait de l'écran des messages à expiration et refus du téléchargement des pièces jointes expirées.
+- Commande Django pour supprimer les messages expirés et leurs pièces jointes.
+- Mot de passe oublié : lien de réinitialisation envoyé par e-mail avec jeton Django.
+- Modification du mot de passe depuis une session connectée.
+- Changement de palette et de mode clair/sombre sans rechargement de la page, ce qui conserve le texte en cours de rédaction.
+
+FICHIERS À REMPLACER
+- accounts/models.py
+- accounts/views.py
+- accounts/urls.py
+- accounts/templates/accounts/base.html
+- accounts/templates/accounts/login.html
+- accounts/templates/accounts/private_conversation.html
+- accounts/templates/accounts/group_detail.html
+- accounts/templates/accounts/password_reset_form.html
+- accounts/templates/accounts/password_reset_done.html
+- accounts/templates/accounts/password_reset_confirm.html
+- accounts/templates/accounts/password_reset_complete.html
+- accounts/templates/accounts/password_change.html
+- accounts/static/accounts/css/style.css
+- accounts/static/accounts/js/brigi.js
+- accounts/management/commands/purge_expired_messages.py
+- les deux fichiers __init__.py du dossier management
+
+DESTINATION
+Extraire l'archive à la racine du projet Django :
+C:\Users\ajc\Desktop\Django_2027\article_community
+C'est le dossier qui contient manage.py. Accepter le remplacement des fichiers.
+
+ÉTAPE 1 — SAUVEGARDE
+Dans CMD, ouvrir exactement :
+C:\Users\ajc\Desktop\Django_2027\article_community
+
+Sauvegarder la base SQLite :
+powershell -NoProfile -Command "$stamp=Get-Date -Format 'yyyyMMdd_HHmmss'; Copy-Item '.\db.sqlite3' ('.\db_before_ephemeral_'+$stamp+'.sqlite3')"
+
+Sauvegarder aussi le dossier complet du projet avant de remplacer models.py et views.py.
+Ne pas supprimer db.sqlite3 ni le dossier accounts\migrations.
+
+ÉTAPE 2 — MIGRATIONS
+Toujours dans le dossier qui contient manage.py, exécuter dans cet ordre :
+..\mv\Scripts\activate
+python manage.py makemigrations accounts
+python manage.py migrate
+python manage.py check
+python manage.py runserver
+
+Django doit créer une nouvelle migration pour ConversationSetting et les nouveaux champs de Message.
+Ne pas ignorer une erreur affichée par makemigrations, migrate ou check.
+
+ÉTAPE 3 — TEST DES THÈMES SANS RECHARGEMENT
+1. Ouvrir une conversation privée ou un groupe.
+2. Commencer à écrire un message sans l'envoyer.
+3. Changer Glacier, Abyss, Nébuleuse ou Pulse, ou basculer clair/sombre.
+4. La couleur doit changer immédiatement et le brouillon doit rester présent.
+Si le navigateur conserve l'ancien JavaScript/CSS, faire Ctrl+F5 une seule fois après l'installation.
+
+ÉTAPE 4 — MESSAGES ÉPHÉMÈRES
+Dans l'en-tête d'une conversation, ouvrir « Éphémère ».
+1. Cocher « Activer les messages éphémères ».
+2. Choisir le déclenchement et la durée par défaut.
+3. Enregistrer. Le panneau utilise AJAX et ne recharge pas la conversation.
+4. Envoyer un message. Le petit contrôle ⏳ du composeur permet de choisir une durée différente pour ce message.
+
+Le réglage s'applique uniquement aux nouveaux messages. Les anciens messages restent permanents.
+
+PRÉCISION SUR LE DÉCLENCHEMENT « À LA RÉCEPTION »
+Le projet utilise actuellement des requêtes HTTP classiques, sans WebSocket ni service de notification en temps réel. La réception est donc enregistrée lorsque le destinataire ouvre sa boîte de réception ou la conversation (et, pour un groupe, lorsqu'un membre ouvre le groupe). Le mode « à la lecture » démarre lorsque l'application crée l'accusé de lecture. Dans le groupe, l'accusé de lecture actuel est créé à l'ouverture de la conversation.
+
+Les messages expirés sont retirés de l'écran par le navigateur, et leurs pièces jointes ne sont plus téléchargeables après expiration. La suppression définitive en base et dans le stockage est déclenchée lors d'une visite de messagerie/boîte de réception, ou par la commande de nettoyage ci-dessous.
+
+NETTOYAGE DES MESSAGES EXPIRÉS
+Commande manuelle, dans le dossier qui contient manage.py :
+python manage.py purge_expired_messages
+
+Pour un déploiement réel, programmer cette commande périodiquement dans le Planificateur de tâches Windows (par exemple chaque minute) afin de purger les fichiers même si personne ne visite la messagerie.
+
+ÉTAPE 5 — MOT DE PASSE OUBLIÉ
+Le lien « Mot de passe oublié ? » apparaît sur la page de connexion.
+Pour modifier un mot de passe lorsque l'utilisateur est connecté, ouvrir « Mot de passe » dans la navigation.
+Le nouveau mot de passe est contrôlé par les validateurs définis dans settings.py.
+
+IMPORTANT : CONFIGURATION E-MAIL
+La réinitialisation repose sur l'envoi d'un e-mail. L'archive ne contient pas settings.py et ne peut donc pas configurer ton fournisseur e-mail à ta place.
+
+Pour tester localement sans SMTP, ajouter temporairement dans article_community\settings.py :
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+DEFAULT_FROM_EMAIL = 'Brigi + Chat <no-reply@brigichat.local>'
+
+Avec ce backend de développement, Django affiche le message et le lien de réinitialisation dans la fenêtre CMD où runserver fonctionne. Il faut copier le lien dans le navigateur pour tester.
+
+Pour une vraie utilisation, configurer un serveur SMTP dans settings.py à partir de variables d'environnement (hôte, port, utilisateur, mot de passe et TLS). Ne pas publier le mot de passe SMTP dans GitHub ni dans un fichier partagé.
+
+TESTS À FAIRE
+- python manage.py check
+- vérifier que les 4 palettes et le toggle clair/sombre fonctionnent sans rechargement et sans perte du brouillon ;
+- activer l'éphémère sur une conversation privée, envoyer un message test de 30 secondes et vérifier sa disparition ;
+- répéter dans un groupe ;
+- tester les trois déclencheurs ;
+- tester le choix de durée par message ;
+- lancer python manage.py purge_expired_messages et vérifier que le message expiré et son fichier sont supprimés ;
+- demander un lien de mot de passe oublié avec le backend console ;
+- réinitialiser le mot de passe puis se connecter ;
+- modifier le mot de passe depuis un compte connecté.
+
+LIMITES À CONNAÎTRE
+Un message éphémère ne peut pas empêcher un destinataire de faire une capture d'écran, une photo de l'écran ou de conserver une copie déjà téléchargée avant l'expiration. L'expiration contrôle l'accès dans Brigi + Chat ; elle ne garantit pas l'effacement des copies réalisées en dehors de l'application.

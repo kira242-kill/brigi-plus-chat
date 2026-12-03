@@ -1,0 +1,198 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}Statuts de mes contacts | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<div class="statuses-page">
+
+    <header class="statuses-header">
+
+        <span class="eyebrow">BRIGI NETWORK / MOMENTS</span>
+
+        {% if selected_status_user %}
+
+            <h1>Statuts de <span>{{ selected_status_user.username }}</span></h1>
+
+            <p>Découvre les moments partagés par ce contact.</p>
+
+            <a href="{% url 'status_list' %}" class="back-link">
+                ← Tous les statuts
+            </a>
+
+        {% else %}
+
+            <h1>Les statuts <span>de tes contacts.</span></h1>
+
+            <p>
+                Les textes, photos et vidéos partagés par tes amis
+                et tes propres publications récentes.
+            </p>
+
+            <a href="{% url 'accueil' %}" class="back-link">
+                ← Retour à l'accueil
+            </a>
+
+        {% endif %}
+
+        <a href="{% url 'create_status' %}"
+           class="btn status-page-create">
+            ＋ Créer un statut
+        </a>
+
+    </header>
+
+
+    <div class="statuses-list-heading">
+
+        <div>
+            <span class="eyebrow">24 HEURES</span>
+            <h2>Moments récents</h2>
+        </div>
+
+        <span class="statuses-total">
+            {{ statuses|length }} statut(s)
+        </span>
+
+    </div>
+
+
+    <section class="statuses-grid">
+
+        {% for status in statuses %}
+
+            <article class="status-display-card"
+                     id="status-{{ status.id }}">
+
+                <header class="status-display-header">
+
+                    
+                    <div class="status-author">
+
+                        <span class="avatar-fallback status-display-avatar">
+
+                            {% if status.user.profile.photo and status.user.profile.is_public %}
+
+                                <img src="{% url 'profile_photo' status.user.username %}"
+                                     alt="Photo de {{ status.user.username }}">
+
+                            {% else %}
+
+                                {{ status.user.username|first|upper }}
+
+                            {% endif %}
+
+                        </span>
+
+                        <span>
+                            <strong>{{ status.user.username }}</strong>
+                            <small>{{ status.created_at|date:"d/m/Y à H:i" }}</small>
+                        </span>
+
+                    </div>
+
+                    {% if status.user_id == request.user.id %}
+
+                        <form method="POST"
+                              action="{% url 'delete_status' status.id %}">
+
+                            {% csrf_token %}
+
+                            <button class="status-delete-button"
+                                    type="submit"
+                                    aria-label="Supprimer mon statut"
+                                    onclick="return confirm('Supprimer ce statut ?')">
+                                ×
+                            </button>
+
+                        </form>
+
+                    {% endif %}
+
+                </header>
+
+
+                {% if status.text %}
+
+                    <div class="status-display-text">
+                        {{ status.text|linebreaksbr }}
+                    </div>
+
+                {% endif %}
+
+
+                {% if status.media %}
+
+                    <div class="status-display-media">
+
+                        {% if status.media_kind == 'image' %}
+
+                            <a href="{% url 'status_media' status.id %}"
+                               target="_blank"
+                               rel="noopener">
+
+                                <img src="{% url 'status_media' status.id %}"
+                                     alt="Photo partagée"
+                                     loading="lazy">
+
+                            </a>
+
+                        {% elif status.media_kind == 'video' %}
+
+                            <video controls preload="metadata">
+                                <source src="{% url 'status_media' status.id %}">
+                                Ton navigateur ne peut pas lire cette vidéo.
+                            </video>
+
+                        {% else %}
+
+                            <a href="{% url 'status_media' status.id %}"
+                               target="_blank"
+                               rel="noopener">
+                                Consulter le fichier
+                            </a>
+
+                        {% endif %}
+
+                    </div>
+
+                {% endif %}
+
+
+                <footer class="status-display-footer">
+
+                    <span>✦ Brigi + Chat</span>
+
+                    <span>
+                        Expire le {{ status.expires_at|date:"d/m à H:i" }}
+                    </span>
+
+                </footer>
+
+            </article>
+
+        {% empty %}
+
+            <div class="empty-state statuses-empty">
+
+                <h2>Aucun statut à afficher</h2>
+
+                <p>
+                    Aucun statut actif n'est disponible
+                    pour cette sélection de contacts.
+                </p>
+
+                <a href="{% url 'create_status' %}" class="btn">
+                    Publier un statut
+                </a>
+
+            </div>
+
+        {% endfor %}
+
+    </section>
+
+</div>
+
+{% endblock %}

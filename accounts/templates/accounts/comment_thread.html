@@ -1,0 +1,43 @@
+<article class="comment-thread-item" id="comment-{{ comment.id }}">
+    <div class="comment-thread-header">
+        <span class="avatar-fallback comment-avatar">{{ comment.user.username|first|upper }}</span>
+        <strong>{{ comment.user.username }}</strong>
+        <small>{{ comment.created_at|date:"d/m/Y à H:i" }}</small>
+    </div>
+    <p class="comment-thread-content">{{ comment.content|linebreaksbr }}</p>
+
+    <div class="comment-actions">
+        {% if user.is_authenticated %}
+            <form method="POST" action="{% url 'toggle_comment_like' comment.id %}" class="comment-ajax-form comment-like-form">
+                {% csrf_token %}
+                <button type="submit" class="comment-like-button{% if comment.id in liked_comment_ids %} is-liked{% endif %}" aria-label="Aimer ce commentaire">
+                    <span aria-hidden="true">♥</span>
+                    {% if comment.id in liked_comment_ids %}Aimé{% else %}J’aime{% endif %}
+                    <span class="comment-like-count">{{ comment.likes_count }}</span>
+                </button>
+            </form>
+            <details class="reply-composer-details">
+                <summary>Répondre</summary>
+                <form method="POST" action="{% url 'reply_comment' comment.id %}" class="reply-form comment-ajax-form">
+                    {% csrf_token %}
+                    <label class="sr-only" for="reply-{{ comment.id }}">Répondre</label>
+                    <textarea id="reply-{{ comment.id }}" name="content" rows="1" data-autogrow placeholder="Répondre à {{ comment.user.username }}…" required></textarea>
+                    <button type="submit" aria-label="Envoyer la réponse">➤</button>
+                </form>
+            </details>
+        {% else %}
+            <a class="comment-like-button" href="{% url 'login' %}">♥ J’aime · {{ comment.likes_count }}</a>
+        {% endif %}
+    </div>
+
+    {% with reply_count=comment.replies.count %}
+        {% if reply_count %}
+            <details class="comment-replies">
+                <summary>Afficher les {{ reply_count }} réponse{{ reply_count|pluralize }}</summary>
+                <div class="comment-replies-list">
+                    {% for reply in comment.replies.all %}{% include "accounts/comment_thread.html" with comment=reply %}{% endfor %}
+                </div>
+            </details>
+        {% endif %}
+    {% endwith %}
+</article>

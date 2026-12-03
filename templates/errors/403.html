@@ -1,0 +1,13 @@
+{% extends "errors/base_error.html" %}
+
+{% block title %}Accès refusé | Brigi + Chat{% endblock %}
+
+{% block error_content %}
+    <!-- Accès refusé. -->
+    <h1 class="code">403</h1>
+    <h1>Accès refusé</h1>
+    <p class="description">
+        Vous ne disposez pas des autorisations nécessaires
+        pour accéder à cette ressource.
+    </p>
+{% endblock %}

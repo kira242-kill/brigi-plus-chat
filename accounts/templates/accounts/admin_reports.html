@@ -1,0 +1,19 @@
+{% extends 'accounts/admin_base.html' %}
+{% block title %}Signalements · Administration{% endblock %}
+{% block page_heading %}Modération des signalements{% endblock %}
+{% block admin_content %}
+<section class="admin-page-intro"><div><span class="admin-kicker">SÉCURITÉ COMMUNAUTAIRE</span><h2>Signalements reçus</h2><p>Examine les contenus rapportés par les membres.</p></div><span class="admin-count-pill">{{ page_obj.paginator.count }} signalement(s)</span></section>
+<div class="admin-filter-tabs"><a class="{% if status_filter == 'open' %}active{% endif %}" href="?status=open">En attente</a><a class="{% if status_filter == 'resolved' %}active{% endif %}" href="?status=resolved">Traités</a><a class="{% if status_filter == 'all' %}active{% endif %}" href="?status=all">Tous</a></div>
+<div class="admin-report-list">
+{% for report in page_obj %}
+<article class="admin-panel admin-report-card">
+    <div class="admin-article-top"><div><span class="admin-kicker">SIGNALEMENT #{{ report.id }}</span><h3>Signalé par {{ report.reporter.username }}</h3><p>{{ report.created_at|date:'d/m/Y à H:i' }}</p></div>{% if report.is_resolved %}<span class="admin-status status-ok">Traité</span>{% else %}<span class="admin-status status-pending">En attente</span>{% endif %}</div>
+    <div class="admin-report-reason"><strong>Motif</strong><p>{{ report.reason }}</p></div>
+    {% if report.article %}<div class="admin-reported-content"><strong>Publication concernée :</strong> {{ report.article.title }}<p>{{ report.article.content|truncatechars:220 }}</p><small>Auteur : {{ report.article.author.username }}</small></div>{% endif %}
+    {% if report.comment %}<div class="admin-reported-content"><strong>Commentaire concerné :</strong><p>{{ report.comment.content|truncatechars:220 }}</p><small>Auteur : {{ report.comment.user.username }}</small></div>{% endif %}
+    {% if not report.is_resolved %}<form method="post" action="{% url 'admin_resolve_report' report.id %}">{% csrf_token %}<button class="admin-button button-success" type="submit">Marquer comme traité</button></form>{% endif %}
+</article>
+{% empty %}<div class="admin-panel admin-empty">Aucun signalement dans cette catégorie.</div>{% endfor %}
+</div>
+{% include 'accounts/admin_pagination.html' %}
+{% endblock %}

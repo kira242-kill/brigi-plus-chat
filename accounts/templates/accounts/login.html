@@ -1,0 +1,18 @@
+{% extends 'accounts/base.html' %}
+{% block title %}Connexion | Brigi + Chat{% endblock %}
+{% block content %}
+<section class="auth-card">
+    <h1>Bienvenue sur Brigi + Chat</h1>
+    <p class="muted-text">Connecte-toi pour retrouver tes conversations et tes publications.</p>
+    <form method="POST" class="auth-form">
+        {% csrf_token %}
+        <label for="username">Nom d’utilisateur</label>
+        <input class="form-control" type="text" name="username" id="username" autocomplete="username" required>
+        <label for="password">Mot de passe</label>
+        <input class="form-control" type="password" name="password" id="password" autocomplete="current-password" required>
+        <button class="btn btn-primary" type="submit">Se connecter</button>
+    </form>
+    <p class="auth-secondary"><a href="{% url 'password_reset' %}">Mot de passe oublié ?</a></p>
+    <p>Pas encore de compte ? <a href="{% url 'register' %}">Créer un compte</a></p>
+</section>
+{% endblock %}

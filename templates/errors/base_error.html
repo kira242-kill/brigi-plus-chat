@@ -1,0 +1,106 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}Erreur | Brigi + Chat{% endblock %}</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #071426;
+            color: #ffffff;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 560px;
+            padding: 40px 30px;
+            text-align: center;
+            background: #10213a;
+            border: 1px solid #243b5c;
+            border-radius: 18px;
+        }
+
+        .brand {
+            font-size: 22px;
+            font-weight: bold;
+            color: #a5b4fc;
+            margin-bottom: 35px;
+        }
+
+        .code {
+            margin: 0;
+            font-size: clamp(75px, 15vw, 110px);
+            font-weight: 800;
+            color: #818cf8;
+        }
+
+        h1 {
+            font-size: 26px;
+            margin: 15px 0;
+        }
+
+        .description {
+            color: #bdc9dc;
+            line-height: 1.8;
+        }
+
+        .home-link {
+            display: inline-block;
+            margin-top: 25px;
+            padding: 13px 25px;
+            border-radius: 9px;
+            background: #6366f1;
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .home-link:hover {
+            background: #4f46e5;
+        }
+
+        .footer {
+            margin-top: 35px;
+            color: #8293ad;
+            font-size: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="container">
+
+        <!-- Identité visuelle de Brigi + Chat. -->
+        <div class="brand">Brigi + Chat</div>
+
+        <!-- Code HTTP et titre propres à chaque erreur. -->
+        {% block error_content %}{% endblock %}
+
+        <!-- Bouton de retour à l'accueil. -->
+        <a href="/" class="home-link">Retour à l'accueil</a>
+
+        <!-- Pied de page commun. -->
+        <div class="footer">
+            Brigi + Chat — Votre espace communautaire
+        </div>
+
+    </main>
+
+</body>
+</html>

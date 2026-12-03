@@ -1,0 +1,41 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}{{ article.title }} | Brigi + Chat{% endblock %}
+
+{% block content %}
+<div class="detail-topbar"><a class="back-link" href="{% url 'accueil' %}">← Retour au fil</a></div>
+<article class="card detail-card">
+    <header class="post-header">
+        <a class="post-author" href="{% url 'public_profile' article.author.username %}">
+            <span class="avatar-fallback">{% if article.author.profile.photo %}<img src="{% url 'profile_photo' article.author.username %}" alt="Photo de {{ article.author.username }}">{% else %}{{ article.author.username|first|upper }}{% endif %}</span>
+            <span><strong>{{ article.author.username }}</strong><small>{{ article.created_at|date:"d/m/Y à H:i" }}</small></span>
+        </a>
+        {% if article.heart_visible %}<span class="popular-heart" aria-label="Publication très appréciée">♥</span>{% endif %}
+    </header>
+    {% if article.title and article.title != 'Publication' %}<h1 class="post-title">{{ article.title }}</h1>{% endif %}
+    {% if article.image %}<img class="detail-media" src="{% url 'article_image' article.id %}" alt="Image de la publication">{% endif %}
+    {% if article.video %}<div class="media-placeholder"><span>▶</span><strong>Publication vidéo</strong>{% if article.allow_download or user == article.author %}<a href="{% url 'download_article_media' article.id %}">Télécharger la vidéo</a>{% endif %}</div>{% endif %}
+    <div class="article-content detail-content">{{ article.content|linebreaks }}</div>
+    <div class="post-stats detail-stats"><span>👍 {{ article.likes_count }} J'aime</span><span>◉ {{ total_views }} vues</span><span>▢ {{ article.comments.count }} commentaires</span></div>
+    <div class="post-actions detail-actions">
+        {% if user.is_authenticated %}
+            <form method="POST" action="{% url 'toggle_like' article.id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="post-action{% if is_liked %} is-liked{% endif %}"><span>👍</span>{% if is_liked %}Aimé{% else %}J'aime{% endif %}</button></form>
+        {% else %}<a class="post-action" href="{% url 'login' %}"><span>👍</span> J'aime</a>{% endif %}
+        <a class="post-action" href="#comments"><span>▢</span> Commentaires</a>
+    </div>
+    {% if article.image and article.allow_download or user == article.author and article.image %}<a class="download-link" href="{% url 'download_article_media' article.id %}">Télécharger l'image</a>{% elif article.image %}<p class="muted-text">Le téléchargement de cette image est désactivé par son auteur.</p>{% endif %}
+</article>
+
+<section id="comments" class="card comments-card">
+    <div class="section-heading"><div><span class="eyebrow">ÉCHANGER</span><h2>Commentaires</h2></div><span class="comment-count">{{ article.comments.count }}</span></div>
+    {% if user.is_authenticated %}
+        <form class="comment-composer comment-ajax-form" method="POST" action="{% url 'add_comment' article.id %}">
+            {% csrf_token %}<textarea class="form-control" name="content" rows="1" data-autogrow placeholder="Écris un commentaire…" required></textarea>
+            <button class="icon-submit" type="submit" aria-label="Publier le commentaire">➤</button>
+        </form>
+    {% else %}<p class="muted-text">Connecte-toi pour participer à la discussion. <a href="{% url 'login' %}">Se connecter</a></p>{% endif %}
+    <div class="comment-list" data-comment-list>
+        {% include "accounts/comment_list.html" %}
+    </div>
+</section>
+{% endblock %}

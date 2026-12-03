@@ -1,0 +1,66 @@
+{% extends 'accounts/base.html' %}
+{% block title %}Messages | Brigi + Chat{% endblock %}
+{% block content %}
+<section class="inbox-page">
+  <header class="inbox-heading">
+    <div><span class="eyebrow">BRIGI + CHAT</span><h1>Messagerie</h1><p>Retrouve tes conversations et tes contacts.</p></div>
+    <a class="btn btn-secondary" href="{% url 'create_group' %}">＋ Créer un groupe</a>
+  </header>
+
+  <nav class="inbox-tabs" aria-label="Filtres des messages">
+    <a class="{% if active_filter == 'all' %}is-active{% endif %}" href="{% url 'inbox' %}?filter=all">Tous</a>
+    <a class="{% if active_filter == 'unread' %}is-active{% endif %}" href="{% url 'inbox' %}?filter=unread">Non lus</a>
+    <a class="{% if active_filter == 'groups' %}is-active{% endif %}" href="{% url 'inbox' %}?filter=groups">Groupes</a>
+    <a class="{% if active_filter == 'contacts' %}is-active{% endif %}" href="{% url 'inbox' %}?filter=contacts">Contacts</a>
+  </nav>
+
+  {% if active_filter == 'contacts' or active_filter == 'all' %}
+  <section class="card inbox-contact-card">
+    <div class="section-heading"><h2>Nouvelle conversation</h2><span class="muted-text">Amis acceptés</span></div>
+    <form method="get" action="{% url 'inbox' %}" class="contact-search">
+      <input type="hidden" name="filter" value="contacts">
+      <label class="sr-only" for="contact-query">Rechercher un contact</label>
+      <input class="form-control" type="search" id="contact-query" name="q" value="{{ search_query }}" placeholder="Rechercher un ami…">
+      <button class="btn btn-secondary" type="submit">Rechercher</button>
+    </form>
+    <div class="inbox-contact-list">
+      {% for contact in contacts %}
+        <a class="inbox-contact-row" href="{% url 'private_conversation' contact.username %}">
+          <span class="avatar-fallback">{% if contact.profile.photo %}<img src="{% url 'profile_photo' contact.username %}" alt="">{% else %}{{ contact.username|first|upper }}{% endif %}</span>
+          <span class="contact-info"><strong>{{ contact.username }}</strong><small>Ouvrir une conversation privée</small></span>
+          <span class="contact-arrow">›</span>
+        </a>
+      {% empty %}<p class="empty-state compact-empty">Aucun contact correspondant. Ajoute d'abord des amis.</p>{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if active_filter != 'contacts' %}
+  <section class="inbox-list-section">
+    <div class="section-heading"><h2>Conversations privées</h2></div>
+    <div class="inbox-conversation-list">
+      {% for item in conversations %}
+        <a class="inbox-conversation-row" href="{% url 'private_conversation' item.other_user.username %}">
+          <span class="avatar-fallback">{% if item.other_user.profile.photo %}<img src="{% url 'profile_photo' item.other_user.username %}" alt="">{% else %}{{ item.other_user.username|first|upper }}{% endif %}</span>
+          <span class="conversation-preview"><strong>{{ item.other_user.username }}</strong><small>{% if item.last_message.content %}{{ item.last_message.content|truncatechars:72 }}{% elif item.last_message.attachment %}Pièce jointe{% else %}Conversation{% endif %}</small></span>
+          <span class="conversation-meta"><small>{{ item.last_message.created_at|date:'d/m H:i' }}</small>{% if item.unread_count %}<span class="unread-badge">{{ item.unread_count }}</span>{% endif %}</span>
+        </a>
+      {% empty %}{% if active_filter != 'unread' %}<p class="empty-state compact-empty">Aucune conversation privée pour le moment.</p>{% else %}<p class="empty-state compact-empty">Aucun message non lu.</p>{% endif %}{% endfor %}
+    </div>
+  </section>
+
+  <section class="inbox-list-section">
+    <div class="section-heading"><h2>Groupes</h2></div>
+    <div class="inbox-conversation-list">
+      {% for item in groups %}
+        <a class="inbox-conversation-row" href="{% url 'group_detail' item.group.id %}">
+          <span class="group-avatar">♧</span>
+          <span class="conversation-preview"><strong>{{ item.group.name }}</strong><small>{% if item.last_message.content %}{{ item.last_message.sender.username }} : {{ item.last_message.content|truncatechars:66 }}{% elif item.last_message.attachment %}Fichier partagé{% else %}Aucun message récent{% endif %}</small></span>
+          <span class="conversation-meta">{% if item.last_message %}<small>{{ item.last_message.created_at|date:'d/m H:i' }}</small>{% endif %}{% if item.unread_count %}<span class="unread-badge">{{ item.unread_count }}</span>{% endif %}</span>
+        </a>
+      {% empty %}{% if active_filter != 'unread' %}<p class="empty-state compact-empty">Aucun groupe à afficher.</p>{% else %}<p class="empty-state compact-empty">Aucun groupe avec des messages non lus.</p>{% endif %}{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

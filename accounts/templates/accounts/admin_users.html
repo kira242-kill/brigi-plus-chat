@@ -1,0 +1,29 @@
+{% extends 'accounts/admin_base.html' %}
+{% block title %}Utilisateurs · Administration{% endblock %}
+{% block page_heading %}Gestion des utilisateurs{% endblock %}
+{% block admin_content %}
+<section class="admin-page-intro"><div><span class="admin-kicker">COMMUNAUTÉ</span><h2>Comptes utilisateurs</h2><p>Consulte les membres et applique les mesures de modération nécessaires.</p></div><span class="admin-count-pill">{{ page_obj.paginator.count }} compte(s)</span></section>
+<form class="admin-search" method="get"><input type="search" name="q" value="{{ search_query }}" placeholder="Rechercher par nom ou e-mail..."><button type="submit">Rechercher</button>{% if search_query %}<a href="{% url 'admin_users' %}">Effacer</a>{% endif %}</form>
+<div class="admin-panel admin-table-panel"><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Membre</th><th>Inscription</th><th>État du compte</th><th>Modération</th></tr></thead><tbody>
+{% for row in user_rows %}
+<tr>
+    <td><div class="table-user"><span class="table-avatar">{{ row.user.username|first|upper }}</span><span><strong>{{ row.user.username }}</strong><small>{{ row.user.email|default:'E-mail absent' }}</small></span></div></td>
+    <td>{{ row.user.date_joined|date:'d/m/Y' }}</td>
+    <td>{% if row.user.is_staff or row.user.is_superuser %}<span class="admin-status status-admin">Administrateur</span>{% elif row.profile.is_suspended %}<span class="admin-status status-blocked">Suspendu</span>{% elif row.user.is_active %}<span class="admin-status status-ok">Actif</span>{% else %}<span class="admin-status status-muted">Désactivé</span>{% endif %}</td>
+    <td>
+        {% if not row.user.is_staff and not row.user.is_superuser and row.user != request.user %}
+            <div class="admin-action-stack">
+                {% if row.profile.is_suspended %}
+                    <form method="post" action="{% url 'admin_unsuspend_user' row.user.id %}">{% csrf_token %}<button class="admin-button button-success" type="submit">Réactiver</button></form>
+                {% else %}
+                    <form method="post" action="{% url 'admin_suspend_user' row.user.id %}" class="admin-inline-form">{% csrf_token %}<input type="number" name="days" min="1" max="365" value="7" aria-label="Durée en jours"><input type="text" name="reason" placeholder="Motif de suspension" aria-label="Motif"><button class="admin-button button-danger" type="submit">Suspendre</button></form>
+                {% endif %}
+                <form method="post" action="{% url 'admin_warn_user' row.user.id %}" class="admin-inline-form">{% csrf_token %}<input type="text" name="reason" placeholder="Motif de l'avertissement" aria-label="Motif de l'avertissement" required><button class="admin-button button-secondary" type="submit">Avertir</button></form>
+            </div>
+        {% else %}<span class="admin-muted">Action protégée</span>{% endif %}
+    </td>
+</tr>
+{% empty %}<tr><td colspan="4" class="admin-empty-cell">Aucun compte correspondant.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% include 'accounts/admin_pagination.html' %}
+{% endblock %}

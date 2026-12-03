@@ -1,0 +1,84 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}Créer un groupe | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<div class="page-title">
+    <h1>Créer un groupe</h1>
+    <p>Rassemble tes amis autour d'un espace de discussion.</p>
+</div>
+
+
+<section class="card form-card">
+
+    <form
+        method="POST"
+        enctype="multipart/form-data"
+        action="{% url 'create_group' %}"
+    >
+
+        {% csrf_token %}
+
+
+        <div class="form-group">
+
+            <label for="name">Nom du groupe</label>
+
+            <input
+                class="form-control"
+                type="text"
+                id="name"
+                name="name"
+                maxlength="100"
+                placeholder="Exemple : Les développeurs"
+                required
+            >
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="description">Description</label>
+
+            <textarea
+                class="form-control"
+                id="description"
+                name="description"
+                rows="5"
+                placeholder="Quel est le but de ce groupe ?"
+            ></textarea>
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="photo">Photo du groupe</label>
+
+            <input
+                class="form-control"
+                type="file"
+                id="photo"
+                name="photo"
+                accept="image/*"
+            >
+
+        </div>
+
+
+        <button class="btn" type="submit">
+            Créer mon groupe
+        </button>
+
+        <a class="btn btn-secondary" href="{% url 'inbox' %}">
+            Annuler
+        </a>
+
+    </form>
+
+</section>
+
+{% endblock %}

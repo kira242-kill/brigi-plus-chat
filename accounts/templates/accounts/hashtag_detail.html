@@ -1,0 +1,219 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}{{ hashtag }} | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<section class="welcome-panel">
+    <div>
+        <span class="eyebrow">EXPLORER LA COMMUNAUTÉ</span>
+        <h1>{{ hashtag }}</h1>
+        <p>Découvre les publications associées à ce hashtag.</p>
+    </div>
+
+    <a class="btn" href="{% url 'accueil' %}">
+        ← Retour à l'accueil
+    </a>
+</section>
+
+<div class="feed-heading">
+    <div>
+        <span class="eyebrow">SUJET RECHERCHÉ</span>
+        <h2>Publications {{ hashtag }}</h2>
+    </div>
+</div>
+
+<div class="feed-layout">
+
+    <section class="feed-column">
+
+        {% for article in articles %}
+
+            <article class="card article-card">
+
+                <header class="post-header">
+
+                    <a class="post-author"
+                       href="{% url 'public_profile' article.author.username %}">
+
+                        <span class="avatar-fallback">
+
+                            {% if article.author.profile.photo %}
+                                <img
+                                    src="{% url 'profile_photo' article.author.username %}"
+                                    alt="Photo de {{ article.author.username }}"
+                                >
+                            {% else %}
+                                {{ article.author.username|first|upper }}
+                            {% endif %}
+
+                        </span>
+
+                        <span>
+                            <strong>{{ article.author.username }}</strong>
+                            <small>{{ article.created_at|date:"d/m/Y à H:i" }}</small>
+                        </span>
+
+                    </a>
+
+                    {% if article.total_likes >= 10 %}
+                        <span class="popular-heart"
+                              data-popular-heart
+                              title="Publication très appréciée"
+                              aria-label="10 J'aime ou plus">
+                            ♥
+                        </span>
+                    {% endif %}
+
+                </header>
+
+                {% if article.title and article.title != 'Publication' %}
+                    <h2 class="post-title">{{ article.title }}</h2>
+                {% endif %}
+
+                {% if article.image %}
+                    <a class="post-media"
+                       href="{% url 'article_detail' article.id %}">
+
+                        <img
+                            src="{% url 'article_image' article.id %}"
+                            alt="Image de la publication"
+                            loading="lazy"
+                        >
+
+                    </a>
+                {% endif %}
+
+                {% if article.video %}
+                    <div class="media-placeholder">
+                        <span>▶</span>
+                        <strong>Publication vidéo</strong>
+                        <small>Ouvre la publication pour consulter les détails.</small>
+                    </div>
+                {% endif %}
+
+                {% if article.content %}
+                    <div class="article-content">
+                        {{ article.content|truncatewords:55|linebreaks }}
+                    </div>
+                {% endif %}
+
+                <div class="post-stats">
+                    <span data-like-count>
+                        👍 {{ article.total_likes }} J'aime
+                    </span>
+
+                    <span>
+                        ◉ {{ article.total_views }} vues
+                    </span>
+
+                    <span>
+                        ▢ {{ article.total_comments }} commentaires
+                    </span>
+                </div>
+
+                <div class="post-actions">
+
+                    {% if user.is_authenticated %}
+
+                        <form method="POST"
+                              action="{% url 'toggle_like' article.id %}"
+                              class="like-ajax-form">
+
+                            {% csrf_token %}
+
+                            <input
+                                type="hidden"
+                                name="next"
+                                value="{{ request.get_full_path }}"
+                            >
+
+                            <button
+                                class="post-action{% if article.user_liked %} is-liked{% endif %}"
+                                type="submit"
+                                data-like-button
+                                aria-pressed="{{ article.user_liked|yesno:'true,false' }}">
+
+                                <span class="like-thumb" aria-hidden="true">👍</span>
+
+                                <span data-like-label>
+                                    {% if article.user_liked %}
+                                        Aimé
+                                    {% else %}
+                                        J'aime
+                                    {% endif %}
+                                </span>
+
+                            </button>
+
+                        </form>
+
+                    {% else %}
+
+                        <a class="post-action" href="{% url 'login' %}">
+                            <span class="like-thumb" aria-hidden="true">👍</span>
+                            J'aime
+                        </a>
+
+                    {% endif %}
+
+                    <a class="post-action"
+                       href="{% url 'article_detail' article.id %}#comments">
+                        <span aria-hidden="true">▢</span>
+                        Commenter
+                    </a>
+
+                    <a class="post-action post-read"
+                       href="{% url 'article_detail' article.id %}">
+                        Lire la publication <span aria-hidden="true">→</span>
+                    </a>
+
+                </div>
+
+            </article>
+
+        {% empty %}
+
+            <div class="empty-state">
+                <h2>Aucune publication pour {{ hashtag }}</h2>
+
+                <p>
+                    Il n'y a pas encore de publication disponible
+                    associée à ce hashtag.
+                </p>
+
+                {% if user.is_authenticated %}
+                    <a class="btn" href="{% url 'create_article' %}">
+                        Créer une publication
+                    </a>
+                {% endif %}
+            </div>
+
+        {% endfor %}
+
+    </section>
+
+    <aside class="feed-sidebar">
+
+        <section class="card sidebar-card">
+
+            <span class="eyebrow">EXPLORATION</span>
+            <h2>Hashtag</h2>
+
+            <p>
+                Tu consultes les publications classées sous
+                <strong>{{ hashtag }}</strong>.
+            </p>
+
+            <a href="{% url 'accueil' %}">
+                Retour au fil d'actualité <span>→</span>
+            </a>
+
+        </section>
+
+    </aside>
+
+</div>
+
+{% endblock %}

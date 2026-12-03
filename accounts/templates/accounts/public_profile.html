@@ -1,0 +1,188 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}Profil de {{ profile_user.username }} | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<div class="page-title">
+    <h1>Profil de {{ profile_user.username }}</h1>
+    <p>Découvre son espace sur Brigi + Chat.</p>
+</div>
+
+
+<section class="card profile-summary">
+
+    <div class="profile-avatar">
+
+        {% if profile.photo %}
+
+            <img
+                src="{% url 'profile_photo' profile_user.username %}"
+                alt="Photo de {{ profile_user.username }}"
+            >
+
+        {% else %}
+
+            <span>{{ profile_user.username|first|upper }}</span>
+
+        {% endif %}
+
+    </div>
+
+
+    <h2>{{ profile_user.username }}</h2>
+
+    {% if profile.bio %}
+        <p>{{ profile.bio }}</p>
+    {% else %}
+        <p class="article-meta">Aucune biographie disponible.</p>
+    {% endif %}
+
+    <p class="article-meta">
+        Membre depuis le {{ profile_user.date_joined|date:"d/m/Y" }}
+    </p>
+
+
+    {% if profile.photo %}
+
+        {% if user == profile_user %}
+
+            <a
+                class="btn btn-secondary"
+                href="{% url 'download_profile_photo' profile_user.username %}"
+            >
+                Télécharger ma photo
+            </a>
+
+        {% elif user.is_authenticated and profile.allow_photo_download %}
+
+            <a
+                class="btn btn-secondary"
+                href="{% url 'download_profile_photo' profile_user.username %}"
+            >
+                Télécharger la photo
+            </a>
+
+        {% endif %}
+
+    {% endif %}
+
+
+    {% if user.is_authenticated and user != profile_user %}
+
+        <a
+            class="btn"
+            href="{% url 'private_conversation' profile_user.username %}"
+        >
+            Envoyer un message
+        </a>
+
+    {% endif %}
+
+    {% if user == profile_user %}
+
+        <a class="btn" href="{% url 'my_profile' %}">
+            Modifier mon profil
+        </a>
+
+    {% endif %}
+
+</section>
+
+
+<section class="page-title">
+    <h2>Ses publications</h2>
+</section>
+
+
+{% for article in articles %}
+
+    <article class="card article-card">
+
+        <h3>{{ article.title }}</h3>
+
+        <p class="article-meta">
+            {{ article.created_at|date:"d/m/Y à H:i" }}
+        </p>
+
+        {% if article.image %}
+
+            <img
+                src="{% url 'article_image' article.id %}"
+                alt="Image de la publication"
+            >
+
+        {% endif %}
+
+        {% if article.video %}
+
+            <p>Cette publication contient une vidéo.</p>
+
+            {% if article.allow_download or user == profile_user %}
+
+                <a href="{% url 'download_article_media' article.id %}">
+                    Télécharger la vidéo
+                </a>
+
+            {% endif %}
+
+        {% endif %}
+
+        <div class="article-content">
+            {{ article.content|truncatewords:40|linebreaks }}
+        </div>
+
+        <a
+            class="btn"
+            href="{% url 'article_detail' article.id %}"
+        >
+            Voir la publication
+        </a>
+
+    </article>
+
+{% empty %}
+
+    <div class="empty-state">
+        <h3>Aucune publication</h3>
+        <p>Cet utilisateur n'a pas encore publié d'article.</p>
+    </div>
+
+{% endfor %}
+
+<section class="card">
+
+    <h2>Commentaires publiés</h2>
+
+    {% for comment in comments %}
+
+        <article class="notification-item">
+
+            <div>
+                <p>{{ comment.content|truncatewords:35 }}</p>
+
+                <small class="article-meta">
+                    {{ comment.created_at|date:"d/m/Y à H:i" }}
+                </small>
+
+                <p>
+                    <a href="{% url 'article_detail' comment.article.id %}">
+                        Consulter la publication concernée
+                    </a>
+                </p>
+            </div>
+
+        </article>
+
+    {% empty %}
+
+        <p class="article-meta">
+            Aucun commentaire publié.
+        </p>
+
+    {% endfor %}
+
+</section>
+
+{% endblock %}

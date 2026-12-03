@@ -1,0 +1,19 @@
+{% extends 'accounts/admin_base.html' %}
+{% block title %}Publications · Administration{% endblock %}
+{% block page_heading %}Gestion des publications{% endblock %}
+{% block admin_content %}
+<section class="admin-page-intro"><div><span class="admin-kicker">CONTENU</span><h2>Publications de la communauté</h2><p>Consulte les articles et bloque ou rétablis ceux qui enfreignent les règles.</p></div><span class="admin-count-pill">{{ page_obj.paginator.count }} publication(s)</span></section>
+<form class="admin-search" method="get"><input type="search" name="q" value="{{ search_query }}" placeholder="Rechercher un titre, un auteur ou un contenu..."><select name="etat"><option value="all" {% if status_filter == 'all' %}selected{% endif %}>Toutes</option><option value="visible" {% if status_filter == 'visible' %}selected{% endif %}>Visibles</option><option value="blocked" {% if status_filter == 'blocked' %}selected{% endif %}>Bloquées</option></select><button type="submit">Filtrer</button></form>
+<div class="admin-article-list">
+{% for article in page_obj %}
+<article class="admin-panel admin-article-card">
+    <div class="admin-article-top"><div><span class="admin-kicker">PUBLICATION #{{ article.id }}</span><h3>{{ article.title|default:'Publication sans titre' }}</h3><p>Par <strong>{{ article.author.username }}</strong> · {{ article.created_at|date:'d/m/Y à H:i' }}</p></div>{% if article.is_blocked %}<span class="admin-status status-blocked">Bloquée</span>{% elif article.is_published %}<span class="admin-status status-ok">Publiée</span>{% else %}<span class="admin-status status-muted">Non publiée</span>{% endif %}</div>
+    <p class="admin-article-excerpt">{{ article.content|truncatechars:260 }}</p>
+    <div class="admin-article-meta"><span>♥ {{ article.total_likes|default:0 }} J'aime</span><span>▤ {{ article.total_comments|default:0 }} commentaires</span></div>
+    {% if article.is_blocked %}<div class="admin-reason"><strong>Motif du blocage :</strong> {{ article.block_reason|default:'Aucun motif précisé.' }}</div><form method="post" action="{% url 'admin_unblock_article' article.id %}">{% csrf_token %}<button class="admin-button button-success" type="submit">Rétablir la publication</button></form>
+    {% else %}<form method="post" action="{% url 'admin_block_article' article.id %}" class="admin-block-form">{% csrf_token %}<input type="text" name="reason" placeholder="Motif du blocage (obligatoire)" required><button class="admin-button button-danger" type="submit">Bloquer la publication</button></form>{% endif %}
+</article>
+{% empty %}<div class="admin-panel admin-empty">Aucune publication trouvée.</div>{% endfor %}
+</div>
+{% include 'accounts/admin_pagination.html' %}
+{% endblock %}

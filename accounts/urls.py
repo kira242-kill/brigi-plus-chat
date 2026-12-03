@@ -1,0 +1,205 @@
+
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    # Accueil de l'application
+    path('', views.home_view, name='accounts_home'),
+
+
+    path('feed/mode/', views.update_feed_mode, name='update_feed_mode'),
+
+
+    # Inscription, connexion et déconnexion
+    path('register/', views.register_view, name='register'),
+    path('login/', views.login_view, name='login'),
+    path('password/forgot/', views.password_reset_request, name='password_reset'),
+    path('password/forgot/sent/', views.password_reset_done, name='password_reset_done'),
+    path('password/reset/<uidb64>/<token>/', views.password_reset_confirm, name='password_reset_confirm'),
+    path('password/reset/complete/', views.password_reset_complete, name='password_reset_complete'),
+    path('password/change/', views.password_change, name='password_change'),
+    path('logout/', views.logout_view, name='logout'),
+
+    # changement de thème
+    path('theme/change/', views.change_theme, name='change_theme'),
+    path('theme/mode/', views.change_theme_mode, name='change_theme_mode'),
+
+    # Publications
+    path('article/create/', views.create_article, name='create_article'),
+    path('article/<int:article_id>/', views.article_detail, name='article_detail'),
+    # Affichage sécurisé de l'image d'une publication.
+    path('article/<int:article_id>/image/', views.article_image, name='article_image'),
+    path('article/<int:article_id>/comment/', views.add_comment, name='add_comment'),
+    path('article/<int:article_id>/like/', views.toggle_like, name='toggle_like'),
+    path('article/<int:article_id>/share/', views.share_article, name='share_article'),
+    path('article/<int:article_id>/download/', views.download_article_media, name='download_article_media'),
+    path('article/<int:article_id>/report/', views.report_article, name='report_article'),
+
+    # Hashtags
+    path('hashtag/<str:hashtag_name>/', views.hashtag_detail, name='hashtag_detail'),
+
+    # Commentaires et réponses
+    path('comment/<int:comment_id>/reply/', views.reply_comment, name='reply_comment'),
+    path('comment/<int:comment_id>/like/', views.toggle_comment_like, name='toggle_comment_like'),
+
+    path('article/<int:article_id>/comments/',views.load_article_comments,name='load_article_comments'),
+    path('article/<int:article_id>/comments/',views.load_article_comments,name='load_article_comments'),
+    path('article/<int:article_id>/engagement/',views.track_article_engagement,name='track_article_engagement'),
+
+    # gérer les articles vidéos 
+    path('article/<int:article_id>/video/',views.article_video,name='article_video'),
+
+    # Profils et préférences
+    path('profile/', views.my_profile, name='my_profile'),
+    path('profile/<str:username>/', views.public_profile, name='public_profile'),
+    path('theme/', views.change_theme, name='change_theme_legacy'),
+
+    # Affichage contrôlé de la photo d'un profil.
+    path('profile/<str:username>/photo/',views.profile_photo,name='profile_photo'),
+
+    # Téléchargement contrôlé de la photo d'un profil.
+    path('profile/<str:username>/photo/download/',views.download_profile_photo,name='download_profile_photo'),
+
+    # Statuts
+    path('statuses/', views.status_list, name='status_list'),
+    path('status/create/', views.create_status, name='create_status'),
+    path('status/<int:status_id>/delete/', views.delete_status, name='delete_status'),
+    path('status/<int:status_id>/media/', views.status_media, name='status_media'),
+
+    # Amis
+    path('friends/', views.friends_view, name='friends'),
+    path('friends/request/<str:username>/', views.send_friend_request, name='send_friend_request'),
+    path('friends/respond/<int:request_id>/', views.respond_friend_request, name='respond_friend_request'),
+
+    # Groupes
+    path('groups/create/', views.create_group, name='create_group'),
+    path('groups/<int:group_id>/', views.group_detail, name='group_detail'),
+    path('groups/<int:group_id>/add/', views.add_group_member, name='add_group_member'),
+    path('groups/invitations/<int:invitation_id>/respond/', views.respond_group_invitation, name='respond_group_invitation'),
+
+    # Messagerie privée et groupes
+    path('messages/<str:username>/', views.private_conversation, name='private_conversation'),
+    path('messages/<str:username>/send/', views.send_private_message, name='send_private_message'),
+    path('messages/<str:username>/ephemeral-settings/', views.update_private_ephemeral_settings, name='update_private_ephemeral_settings'),
+    path('groups/<int:group_id>/messages/send/', views.send_group_message, name='send_group_message'),
+    path('groups/<int:group_id>/ephemeral-settings/', views.update_group_ephemeral_settings, name='update_group_ephemeral_settings'),
+    path('messages/<int:message_id>/attachment/', views.download_message_attachment,  name='download_message_attachment'),
+    path('messages/<int:message_id>/read/', views.mark_message_read, name='mark_message_read'),
+    path('messages/<int:message_id>/edit/', views.edit_message, name='edit_message'),
+    path('messages/<int:message_id>/hide/', views.hide_message_for_me, name='hide_message_for_me'),
+    path('messages/<int:message_id>/preview/', views.message_attachment_preview, name='message_attachment_preview'),
+    path('messages/<str:username>/clear/', views.clear_private_conversation, name='clear_private_conversation'),
+    path('groups/<int:group_id>/clear/', views.clear_group_conversation, name='clear_group_conversation'),
+    path('messages/', views.inbox_view, name='inbox'),
+
+    # Notifications
+    path('notifications/', views.notification_list, name='notifications'),
+
+    # Assistance et support
+    path('support/send/', views.send_support_message, name='send_support_message'),
+    path('support/conversation/', views.support_conversation, name='support_conversation'),
+
+# Administration personnalisée
+    
+# ==========================================================
+# ESPACE ADMINISTRATIF PRIVÉ DE BRIGI + CHAT
+# ==========================================================
+# Ce chemin personnalisé remplace les chemins classiques
+# contenant le mot "admin" ou "administration".
+#
+# IMPORTANT :
+# Le chemin personnalisé ne remplace pas les vérifications
+# d'autorisations dans les vues.
+# ==========================================================
+
+# Tableau de bord administratif.
+path(
+    'gestion-privee-7k4m9x/',
+    views.admin_dashboard,
+    name='admin_dashboard'
+),
+
+# Bloquer une publication.
+path(
+    'gestion-privee-7k4m9x/article/<int:article_id>/block/',
+    views.admin_block_article,
+    name='admin_block_article'
+),
+
+# Suspendre temporairement un utilisateur.
+path(
+    'gestion-privee-7k4m9x/user/<int:user_id>/suspend/',
+    views.admin_suspend_user,
+    name='admin_suspend_user'
+),
+
+path(
+    'gestion-privee-7k4m9x/user/<int:user_id>/unsuspend/',
+    views.admin_unsuspend_user,
+    name='admin_unsuspend_user'
+),
+
+# Envoyer un avertissement à un utilisateur.
+path(
+    'gestion-privee-7k4m9x/user/<int:user_id>/warn/',
+    views.admin_warn_user,
+    name='admin_warn_user'
+),
+
+# Répondre à un utilisateur depuis le support.
+path(
+    'gestion-privee-7k4m9x/support/<int:user_id>/reply/',
+    views.admin_reply_support,
+    name='admin_reply_support'
+),
+
+# Consulter les signalements.
+path(
+    'gestion-privee-7k4m9x/reports/',
+    views.admin_reports,
+    name='admin_reports'
+),
+
+# Marquer un signalement comme traité.
+path(
+    'gestion-privee-7k4m9x/reports/<int:report_id>/resolve/',
+    views.admin_resolve_report,
+    name='admin_resolve_report'
+),
+
+path(
+    'gestion-privee-7k4m9x/connexion/',
+    views.admin_login_view,
+    name='admin_login'
+),
+
+
+# Gestion des utilisateurs.
+path(
+    'gestion-privee-7k4m9x/users/',
+    views.admin_users,
+    name='admin_users'
+),
+
+# Gestion des publications.
+path(
+    'gestion-privee-7k4m9x/articles/',
+    views.admin_articles,
+    name='admin_articles'
+),
+
+# Gestion des groupes.
+path(
+    'gestion-privee-7k4m9x/groups/',
+    views.admin_groups,
+    name='admin_groups'
+),
+
+# Gestion de l'assistance.
+path(
+    'gestion-privee-7k4m9x/support/',
+    views.admin_support,
+    name='admin_support'
+),
+
+]

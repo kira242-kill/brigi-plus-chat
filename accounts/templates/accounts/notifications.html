@@ -1,0 +1,128 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}Notifications | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<div class="page-title">
+    <h1>Mes notifications</h1>
+    <p>Retrouve les dernières activités concernant ton compte.</p>
+</div>
+
+
+<section class="card">
+
+    {% for notification in notifications %}
+
+        <article class="notification-item">
+
+            <div class="notification-icon">
+                ✦
+            </div>
+
+            <div class="notification-content">
+
+                {% if notification.actor %}
+
+                    <strong>{{ notification.actor.username }}</strong>
+
+                {% endif %}
+
+                <p>{{ notification.message }}</p>
+
+                <small class="article-meta">
+                    {{ notification.created_at|date:"d/m/Y à H:i" }}
+                </small>
+
+                {% if notification.article %}
+
+                    <p>
+                        <a href="{% url 'article_detail' notification.article.id %}">
+                            Consulter la publication
+                        </a>
+                    </p>
+
+                {% endif %}
+
+                {% if notification.comment %}
+
+                    <p>
+                        <a href="{% url 'article_detail' notification.comment.article.id %}">
+                            Consulter le commentaire
+                        </a>
+                    </p>
+
+                {% endif %}
+
+                {% if notification.notification_type == 'group_invite' and notification.group_invitation %}
+
+                    <div class="group-invitation-actions">
+
+                        {% if notification.group_invitation.status == 'pending' %}
+
+                            <p>
+                                <strong>Invitation à rejoindre un groupe</strong>
+                            </p>
+
+                            <p>
+                                Groupe :
+                                {{ notification.group_invitation.group.name }}
+                            </p>
+
+                            <form
+                                method="POST"
+                                action="{% url 'respond_group_invitation' notification.group_invitation.id %}"
+                            >
+                                {% csrf_token %}
+
+                                <button type="submit" name="action" value="accept">
+                                    Accepter l'invitation
+                                </button>
+
+                                <button type="submit" name="action" value="reject">
+                                    Refuser
+                                </button>
+
+                            </form>
+
+                        {% elif notification.group_invitation.status == 'accepted' %}
+
+                            <p>Invitation acceptée.</p>
+
+                            <a href="{% url 'group_detail' notification.group_invitation.group.id %}">
+                                Ouvrir le groupe
+                            </a>
+
+                        {% elif notification.group_invitation.status == 'rejected' %}
+
+                            <p>Invitation refusée.</p>
+
+                        {% endif %}
+
+                    </div>
+
+                {% endif %}
+
+            </div>
+
+        </article>
+
+    {% empty %}
+
+        <div class="empty-state">
+
+            <h2>Tout est calme pour le moment</h2>
+
+            <p>
+                Tu n'as aucune notification.
+                Les nouvelles activités apparaîtront ici.
+            </p>
+
+        </div>
+
+    {% endfor %}
+
+</section>
+
+{% endblock %}

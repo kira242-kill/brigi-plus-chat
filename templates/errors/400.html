@@ -1,0 +1,13 @@
+{% extends "errors/base_error.html" %}
+
+{% block title %}Erreur 400 | Brigi + Chat{% endblock %}
+
+{% block error_content %}
+    <!-- Requête incorrecte. -->
+    <h1 class="code">400</h1>
+    <h1>Requête incorrecte</h1>
+    <p class="description">
+        La demande envoyée au serveur est invalide.
+        Vérifiez les informations et réessayez.
+    </p>
+{% endblock %}

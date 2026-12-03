@@ -1,0 +1,112 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}Créer un statut | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<div class="create-status-page">
+
+    <div class="create-status-heading">
+
+        <span class="eyebrow">BRIGI NETWORK / YOUR MOMENT</span>
+
+        <h1>Partager un <span>moment.</span></h1>
+
+        <p>
+            Fais découvrir à tes amis ce que tu souhaites partager.
+            Ton statut disparaîtra après 24 heures.
+        </p>
+
+        <a href="{% url 'accueil' %}" class="back-link">
+            ← Retour à l'accueil
+        </a>
+
+    </div>
+
+
+    <section class="card create-status-card">
+
+        <div class="create-status-author">
+
+            <span class="avatar-fallback create-status-avatar">
+
+                {% if user.profile.photo %}
+
+                    <img src="{% url 'profile_photo' user.username %}"
+                         alt="Ta photo de profil">
+
+                {% else %}
+
+                    {{ user.username|first|upper }}
+
+                {% endif %}
+
+            </span>
+
+            <span>
+                <strong>{{ user.username }}</strong>
+                <small>Ton nouveau statut</small>
+            </span>
+
+        </div>
+
+
+        <form method="POST"
+              action="{% url 'create_status' %}"
+              enctype="multipart/form-data">
+
+            {% csrf_token %}
+
+            <label for="status-text">
+                Que souhaites-tu partager ?
+            </label>
+
+            <textarea
+                id="status-text"
+                name="text"
+                maxlength="500"
+                rows="5"
+                placeholder="Écris quelque chose à tes amis..."
+            ></textarea>
+
+            <div class="create-status-file">
+
+                <label for="status-media">
+                    <span>▧</span>
+                    Ajouter une photo ou une vidéo
+                </label>
+
+                <input
+                    type="file"
+                    name="media"
+                    id="status-media"
+                    accept="image/*,video/*"
+                >
+
+                <small>
+                    Tu peux publier uniquement du texte,
+                    un média ou les deux.
+                </small>
+
+            </div>
+
+            <div id="status-file-preview" class="status-file-preview" hidden></div>
+
+            <div class="create-status-footer">
+
+                <span>⏳ Expiration automatique après 24 heures</span>
+
+                <button type="submit" class="btn">
+                    Publier mon statut ↗
+                </button>
+
+            </div>
+
+        </form>
+
+    </section>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,1 @@
+{% for comment in comments %}{% include "accounts/comment_thread.html" with comment=comment %}{% empty %}<p class="muted-text">Aucun commentaire pour le moment. Lance la discussion !</p>{% endfor %}

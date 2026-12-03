@@ -1,0 +1,443 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}Conversation avec {{ other_user.username }} | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<section class="chat-shell private-chat-shell">
+
+    <!-- EN-TÊTE DE CONVERSATION -->
+    <header class="chat-topbar">
+
+        <a class="chat-back"
+           href="{% url 'inbox' %}"
+           aria-label="Retour à la messagerie">←</a>
+
+        <a class="chat-contact"
+           href="{% url 'public_profile' other_user.username %}">
+
+            <span class="avatar-fallback">
+                {% if other_user.profile.photo %}
+                    <img src="{% url 'profile_photo' other_user.username %}" alt="">
+                {% else %}
+                    {{ other_user.username|first|upper }}
+                {% endif %}
+            </span>
+
+            <span>
+                <strong>{{ other_user.username }}</strong>
+                <small>Conversation privée</small>
+            </span>
+
+        </a>
+
+        <div class="chat-header-tools">
+
+            <a class="chat-profile-link"
+               href="{% url 'public_profile' other_user.username %}">
+                Profil
+            </a>
+
+            <!-- PARAMÈTRES ÉPHÉMÈRES -->
+            <details class="ephemeral-settings">
+
+                <summary title="Paramètres des messages éphémères">
+                    ⏱ Éphémère
+                </summary>
+
+                <form method="POST"
+                      action="{% url 'update_private_ephemeral_settings' other_user.username %}"
+                      data-chat-settings-form>
+
+                    {% csrf_token %}
+
+                    <label class="ephemeral-switch">
+                        <input type="checkbox"
+                               name="enabled"
+                               {% if ephemeral_settings.enabled %}checked{% endif %}>
+                        Activer les messages éphémères
+                    </label>
+
+                    <label>
+                        Déclenchement
+                        <select name="start_mode">
+                            <option value="sent" {% if ephemeral_settings.start_mode == 'sent' %}selected{% endif %}>Dès l’envoi</option>
+                            <option value="received" {% if ephemeral_settings.start_mode == 'received' %}selected{% endif %}>Dès la réception</option>
+                            <option value="read" {% if ephemeral_settings.start_mode == 'read' %}selected{% endif %}>Dès la lecture</option>
+                        </select>
+                    </label>
+
+                    <label>
+                        Durée par défaut
+                        <select name="duration_seconds">
+                            <option value="30" {% if ephemeral_settings.duration_seconds == 30 %}selected{% endif %}>30 secondes</option>
+                            <option value="60" {% if ephemeral_settings.duration_seconds == 60 %}selected{% endif %}>1 minute</option>
+                            <option value="300" {% if ephemeral_settings.duration_seconds == 300 %}selected{% endif %}>5 minutes</option>
+                            <option value="3600" {% if ephemeral_settings.duration_seconds == 3600 %}selected{% endif %}>1 heure</option>
+                            <option value="86400" {% if ephemeral_settings.duration_seconds == 86400 %}selected{% endif %}>24 heures</option>
+                            <option value="604800" {% if ephemeral_settings.duration_seconds == 604800 %}selected{% endif %}>7 jours</option>
+                        </select>
+                    </label>
+
+                    <button class="btn btn-secondary" type="submit">
+                        Enregistrer
+                    </button>
+
+                    <small class="ephemeral-feedback" data-settings-feedback>
+                        Le réglage s’applique aux prochains messages.
+                    </small>
+
+                </form>
+
+            </details>
+
+            <!-- EFFACER LA DISCUSSION -->
+            <form method="POST"
+                  action="{% url 'clear_private_conversation' other_user.username %}"
+                  data-conversation-action="clear">
+
+                {% csrf_token %}
+
+                <button class="chat-clear-button"
+                        type="submit"
+                        title="Effacer cette discussion pour moi">
+                    Effacer
+                </button>
+
+            </form>
+
+        </div>
+
+    </header>
+
+
+    <!-- HISTORIQUE DES MESSAGES -->
+    <div class="conversation-history" data-chat-history>
+
+        {% for message in messages_list %}
+
+            {% if message.sender_id == current_user.id %}
+
+                <!-- MESSAGE ENVOYÉ PAR L'UTILISATEUR CONNECTÉ -->
+                <div class="chat-message-row own-message-row">
+
+                    <article class="chat-message own-message"
+                             data-chat-message
+                             {% if message.expires_at %}
+                                 data-message-expires-at="{{ message.expires_at|date:'c' }}"
+                             {% endif %}>
+
+                        <div class="chat-message-header">
+                            <strong>Vous · {{ message.sender.username }}</strong>
+                            <small>{{ message.created_at|date:"d/m H:i" }}</small>
+                        </div>
+
+                        {% if message.ephemeral_duration_seconds %}
+                            <small class="ephemeral-badge">
+                                ⏳ Message éphémère
+                            </small>
+                        {% endif %}
+
+                        {% if message.content %}
+                            <p data-message-content>{{ message.content|linebreaksbr }}</p>
+                        {% endif %}
+
+                        {% if message.attachment %}
+                            <a class="attachment-link"
+                               href="{% url 'download_message_attachment' message.id %}">
+                                ↓ Télécharger la pièce jointe
+                            </a>
+                        {% endif %}
+
+                        {% if message.edited_at %}
+                            <small class="message-edited-label" data-edited-label>
+                                Modifié
+                            </small>
+                        {% endif %}
+
+                        <div class="read-receipts">
+
+                            {% for receipt in message.read_receipts.all %}
+                                <small>
+                                    Lu par {{ receipt.user.username }}
+                                    · {{ receipt.read_at|date:"d/m H:i" }}
+                                </small>
+                            {% empty %}
+                                <small>Envoyé · pas encore lu</small>
+                            {% endfor %}
+
+                        </div>
+
+                        <!-- ACTIONS -->
+                        <details class="message-actions">
+
+                            <summary aria-label="Actions du message">⋯</summary>
+
+                            <div class="message-actions-menu">
+
+                                {% if message.content %}
+
+                                    <details class="message-edit-details">
+
+                                        <summary>Modifier</summary>
+
+                                        <form method="POST"
+                                              action="{% url 'edit_message' message.id %}"
+                                              data-message-action="edit">
+
+                                            {% csrf_token %}
+
+                                            <textarea name="content"
+                                                      rows="3"
+                                                      required>{{ message.content }}</textarea>
+
+                                            <button class="btn btn-secondary" type="submit">
+                                                Enregistrer
+                                            </button>
+
+                                        </form>
+
+                                    </details>
+
+                                {% endif %}
+
+                                <form method="POST"
+                                      action="{% url 'hide_message_for_me' message.id %}"
+                                      data-message-action="hide">
+
+                                    {% csrf_token %}
+
+                                    <button type="submit" class="message-danger-action">
+                                        Supprimer pour moi
+                                    </button>
+
+                                </form>
+
+                            </div>
+
+                        </details>
+
+                    </article>
+
+                    <!-- PHOTO DE L'EXPÉDITEUR -->
+                    <span class="chat-message-avatar own-message-avatar">
+
+                        {% if current_user.profile.photo %}
+
+                            <img src="{% url 'profile_photo' current_user.username %}"
+                                 alt="Votre photo de profil">
+
+                        {% else %}
+
+                            {{ current_user.username|first|upper }}
+
+                        {% endif %}
+
+                    </span>
+
+                </div>
+
+            {% else %}
+
+                <!-- MESSAGE REÇU -->
+                <div class="chat-message-row received-message-row">
+
+                    <!-- PHOTO DU CONTACT -->
+                    <span class="chat-message-avatar received-message-avatar">
+
+                        {% if message.sender.profile.photo and message.sender.profile.is_public %}
+
+                            <img src="{% url 'profile_photo' message.sender.username %}"
+                                 alt="Photo de {{ message.sender.username }}">
+
+                        {% else %}
+
+                            {{ message.sender.username|first|upper }}
+
+                        {% endif %}
+
+                    </span>
+
+                    <article class="chat-message received-message"
+                             data-chat-message
+                             {% if message.expires_at %}
+                                 data-message-expires-at="{{ message.expires_at|date:'c' }}"
+                             {% endif %}>
+
+                        <div class="chat-message-header">
+                            <strong>{{ message.sender.username }}</strong>
+                            <small>{{ message.created_at|date:"d/m H:i" }}</small>
+                        </div>
+
+                        {% if message.ephemeral_duration_seconds %}
+                            <small class="ephemeral-badge">
+                                ⏳ Message éphémère
+                            </small>
+                        {% endif %}
+
+                        {% if message.content %}
+                            <p data-message-content>{{ message.content|linebreaksbr }}</p>
+                        {% endif %}
+
+                        {% if message.attachment %}
+                            <a class="attachment-link"
+                               href="{% url 'download_message_attachment' message.id %}">
+                                ↓ Télécharger la pièce jointe
+                            </a>
+                        {% endif %}
+
+                        {% if message.edited_at %}
+                            <small class="message-edited-label" data-edited-label>
+                                Modifié
+                            </small>
+                        {% endif %}
+
+                        <!-- ACTIONS -->
+                        <details class="message-actions">
+
+                            <summary aria-label="Actions du message">⋯</summary>
+
+                            <div class="message-actions-menu">
+
+                                <form method="POST"
+                                      action="{% url 'hide_message_for_me' message.id %}"
+                                      data-message-action="hide">
+
+                                    {% csrf_token %}
+
+                                    <button type="submit" class="message-danger-action">
+                                        Supprimer pour moi
+                                    </button>
+
+                                </form>
+
+                            </div>
+
+                        </details>
+
+                    </article>
+
+                </div>
+
+            {% endif %}
+
+        {% empty %}
+
+            <div class="empty-state chat-empty">
+                <h3>Votre conversation commence ici</h3>
+                <p>Envoie le premier message à {{ other_user.username }}.</p>
+            </div>
+
+        {% endfor %}
+
+    </div>
+
+
+    <!-- COMPOSITEUR DE MESSAGE -->
+    <div class="message-composer">
+
+        <form method="POST"
+              enctype="multipart/form-data"
+              action="{% url 'send_private_message' other_user.username %}"
+              class="chat-compose-form">
+
+            {% csrf_token %}
+
+            <div class="attachment-menu-wrap">
+
+                <button class="plus-attach-button"
+                        type="button"
+                        data-menu-toggle
+                        aria-expanded="false"
+                        aria-controls="private-attachment-menu"
+                        aria-label="Ajouter une pièce jointe">
+                    ＋
+                </button>
+
+                <div class="attachment-menu attachment-menu-up"
+                     id="private-attachment-menu"
+                     hidden>
+
+                    <button type="button"
+                            data-file-picker="private-attachment"
+                            data-accept="image/*">
+                        ▧ Photo
+                    </button>
+
+                    <button type="button"
+                            data-file-picker="private-attachment"
+                            data-accept="video/*">
+                        ▷ Vidéo
+                    </button>
+
+                    <button type="button"
+                            data-file-picker="private-attachment"
+                            data-accept="*/*">
+                        ⌁ Fichier
+                    </button>
+
+                </div>
+
+            </div>
+
+            <label class="sr-only" for="private-content">
+                Ton message
+            </label>
+
+            <textarea class="chat-input"
+                      name="content"
+                      id="private-content"
+                      rows="1"
+                      data-autogrow
+                      placeholder="Écris un message…"></textarea>
+
+            <details class="message-duration-picker"
+                     {% if not ephemeral_settings.enabled %}hidden{% endif %}>
+
+                <summary title="Changer la durée de ce message">⏳</summary>
+
+                <label class="sr-only" for="private-duration">
+                    Durée de ce message
+                </label>
+
+                <select id="private-duration"
+                        name="ephemeral_duration_override"
+                        aria-label="Durée de ce message">
+
+                    <option value="">Durée par défaut</option>
+                    <option value="30">30 secondes</option>
+                    <option value="60">1 minute</option>
+                    <option value="300">5 minutes</option>
+                    <option value="3600">1 heure</option>
+                    <option value="86400">24 heures</option>
+                    <option value="604800">7 jours</option>
+
+                </select>
+
+            </details>
+
+            <input class="visually-hidden-file"
+                   type="file"
+                   id="private-attachment"
+                   name="attachment"
+                   data-file-input>
+
+            <button class="icon-submit"
+                    type="submit"
+                    aria-label="Envoyer le message">
+                ➤
+            </button>
+
+        </form>
+
+        <div class="selected-file-name chat-file-name"
+             data-file-name
+             hidden>
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}

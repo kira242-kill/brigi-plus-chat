@@ -1,0 +1,65 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Administration Brigi + Chat{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'accounts/css/admin.css' %}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="admin-page">
+    <div class="admin-layout">
+        <aside class="admin-sidebar" id="adminSidebar">
+            <a class="admin-brand" href="{% url 'admin_dashboard' %}">
+                <span class="admin-brand-mark">B+</span>
+                <span><strong>Brigi + Chat</strong><small>Administration privée</small></span>
+            </a>
+
+            <div class="admin-side-label">ESPACE ADMIN</div>
+            <nav class="admin-nav">
+                <a href="{% url 'admin_dashboard' %}" class="{% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}"><span>▦</span> Tableau de bord</a>
+                <a href="{% url 'admin_users' %}" class="{% if request.resolver_match.url_name == 'admin_users' %}active{% endif %}"><span>♙</span> Utilisateurs</a>
+                <a href="{% url 'admin_articles' %}" class="{% if request.resolver_match.url_name == 'admin_articles' %}active{% endif %}"><span>▤</span> Publications</a>
+                <a href="{% url 'admin_groups' %}" class="{% if request.resolver_match.url_name == 'admin_groups' %}active{% endif %}"><span>▣</span> Groupes</a>
+                <a href="{% url 'admin_reports' %}" class="{% if request.resolver_match.url_name == 'admin_reports' %}active{% endif %}"><span>⚑</span> Signalements</a>
+                <a href="{% url 'admin_support' %}" class="{% if request.resolver_match.url_name == 'admin_support' or request.resolver_match.url_name == 'admin_support_conversation' %}active{% endif %}"><span>✉</span> Assistance</a>
+            </nav>
+
+            <div class="admin-sidebar-bottom">
+                <a href="{% url 'accounts_home' %}" class="admin-return-link">
+                    <span>←</span>
+                    Retour à Brigi + Chat
+                </a>
+                <div class="admin-security-note"><span class="security-dot"></span><span>Session administrative<br><strong>Protégée</strong></span></div>
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button class="admin-logout" type="submit">↪ Déconnexion</button>
+                </form>
+            </div>
+        </aside>
+
+        <section class="admin-main">
+            <header class="admin-topbar">
+                <button class="admin-menu-toggle" type="button" aria-label="Ouvrir le menu" onclick="document.body.classList.toggle('admin-menu-open')">☰</button>
+                <div>
+                    <div class="admin-eyebrow">BRIGI + CHAT / CONSOLE PRIVÉE</div>
+                    <h1>{% block page_heading %}Administration{% endblock %}</h1>
+                </div>
+                <div class="admin-account"><span class="admin-account-avatar">{{ request.user.username|first|upper }}</span><span><strong>{{ request.user.username }}</strong><small>Administrateur</small></span></div>
+            </header>
+
+            <main class="admin-content">
+                {% if messages %}
+                    <div class="admin-messages">
+                        {% for message in messages %}<div class="admin-flash {{ message.tags }}">{{ message }}</div>{% endfor %}
+                    </div>
+                {% endif %}
+                {% block admin_content %}{% endblock %}
+            </main>
+            <footer class="admin-footer">Brigi + Chat · Console de gestion privée</footer>
+        </section>
+    </div>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

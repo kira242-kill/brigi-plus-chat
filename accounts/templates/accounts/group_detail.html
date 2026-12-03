@@ -1,0 +1,931 @@
+
+{% extends 'accounts/base.html' %}
+
+{% block title %}{{ group.name }} | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<section class="group-chat-layout">
+
+    <!-- ==================================================
+         PANNEAU DES MEMBRES
+    =================================================== -->
+
+    <aside class="card group-members-panel">
+
+        <div class="group-panel-heading">
+
+            <a class="back-link" href="{% url 'inbox' %}">
+                ← Messagerie
+            </a>
+
+            <span class="group-avatar large">♧</span>
+
+            <h2>{{ group.name }}</h2>
+
+            <p>{{ group.description|default:"Discussion de groupe" }}</p>
+
+        </div>
+
+        <div class="section-heading">
+            <h3>Membres</h3>
+            <span class="soft-count">{{ members.count }}</span>
+        </div>
+
+        <div class="member-list">
+
+            {% for membership in members %}
+
+                <div class="member-item">
+
+                    <span class="avatar-fallback small-avatar">
+
+                        {% if membership.user.profile.photo %}
+
+                            {% if membership.user_id == current_user.id or membership.user.profile.is_public %}
+
+                                <img
+                                    src="{% url 'profile_photo' membership.user.username %}"
+                                    alt="Photo de {{ membership.user.username }}"
+                                >
+
+                            {% else %}
+
+                                {{ membership.user.username|first|upper }}
+
+                            {% endif %}
+
+                        {% else %}
+
+                            {{ membership.user.username|first|upper }}
+
+                        {% endif %}
+
+                    </span>
+
+                    <span>
+                        <strong>{{ membership.user.username }}</strong>
+
+                        <small>
+                            {% if membership.role == 'admin' %}
+                                Administrateur
+                            {% else %}
+                                Membre
+                            {% endif %}
+                        </small>
+                    </span>
+
+                </div>
+
+            {% endfor %}
+
+        </div>
+
+
+        <!-- INVITER UN AMI -->
+        {% if is_group_admin %}
+
+            <details class="add-member-details">
+
+                <summary>＋ Ajouter un ami</summary>
+
+                <form method="POST"
+                      action="{% url 'add_group_member' group.id %}">
+
+                    {% csrf_token %}
+
+                    <label class="sr-only" for="member-username">
+                        Nom d'utilisateur
+                    </label>
+
+                    <input
+                        class="form-control"
+                        type="text"
+                        name="username"
+                        id="member-username"
+                        placeholder="Nom de ton ami"
+                        required
+                    >
+
+                    <button class="btn btn-secondary" type="submit">
+                        Envoyer l'invitation
+                    </button>
+
+                </form>
+
+                <small class="muted-text">
+                    Seuls les amis dont la demande a été acceptée peuvent être invités.
+                </small>
+
+            </details>
+
+        {% endif %}
+
+    </aside>
+
+
+    <!-- ==================================================
+         ESPACE DE CONVERSATION
+    =================================================== -->
+
+    <section class="chat-shell group-chat-shell">
+
+        <!-- EN-TÊTE DU GROUPE -->
+        <header class="chat-topbar">
+
+            <a class="chat-back mobile-only"
+               href="{% url 'inbox' %}">
+                ←
+            </a>
+
+            <span class="group-avatar">♧</span>
+
+            <span class="chat-contact-text">
+                <strong>{{ group.name }}</strong>
+                <small>{{ members.count }} membre(s)</small>
+            </span>
+
+
+            <!-- PARAMÈTRES ÉPHÉMÈRES -->
+            <details class="ephemeral-settings">
+
+                <summary title="Paramètres des messages éphémères">
+                    ⏱ Éphémère
+                </summary>
+
+                <form method="POST"
+                      action="{% url 'update_group_ephemeral_settings' group.id %}"
+                      data-chat-settings-form>
+
+                    {% csrf_token %}
+
+                    <label class="ephemeral-switch">
+
+                        <input
+                            type="checkbox"
+                            name="enabled"
+                            {% if ephemeral_settings.enabled %}checked{% endif %}
+                        >
+
+                        Activer les messages éphémères
+
+                    </label>
+
+                    <label>
+                        Déclenchement
+
+                        <select name="start_mode">
+
+                            <option value="sent" {% if ephemeral_settings.start_mode == 'sent' %}selected{% endif %}>
+                                Dès l’envoi
+                            </option>
+
+                            <option value="received" {% if ephemeral_settings.start_mode == 'received' %}selected{% endif %}>
+                                Dès la réception
+                            </option>
+
+                            <option value="read" {% if ephemeral_settings.start_mode == 'read' %}selected{% endif %}>
+                                Dès la lecture
+                            </option>
+
+                        </select>
+                    </label>
+
+                    <label>
+                        Durée par défaut
+
+                        <select name="duration_seconds">
+
+                            <option value="30" {% if ephemeral_settings.duration_seconds == 30 %}selected{% endif %}>
+                                30 secondes
+                            </option>
+
+                            <option value="60" {% if ephemeral_settings.duration_seconds == 60 %}selected{% endif %}>
+                                1 minute
+                            </option>
+
+                            <option value="300" {% if ephemeral_settings.duration_seconds == 300 %}selected{% endif %}>
+                                5 minutes
+                            </option>
+
+                            <option value="3600" {% if ephemeral_settings.duration_seconds == 3600 %}selected{% endif %}>
+                                1 heure
+                            </option>
+
+                            <option value="86400" {% if ephemeral_settings.duration_seconds == 86400 %}selected{% endif %}>
+                                24 heures
+                            </option>
+
+                            <option value="604800" {% if ephemeral_settings.duration_seconds == 604800 %}selected{% endif %}>
+                                7 jours
+                            </option>
+
+                        </select>
+                    </label>
+
+                    <button class="btn btn-secondary" type="submit">
+                        Enregistrer
+                    </button>
+
+                    <small class="ephemeral-feedback" data-settings-feedback>
+                        Le réglage s’applique aux prochains messages.
+                    </small>
+
+                </form>
+
+            </details>
+
+
+            <!-- EFFACER LA DISCUSSION -->
+            <form method="POST"
+                  action="{% url 'clear_group_conversation' group.id %}"
+                  data-conversation-action="clear">
+
+                {% csrf_token %}
+
+                <button class="chat-clear-button"
+                        type="submit"
+                        title="Effacer cette discussion pour moi">
+                    Effacer
+                </button>
+
+            </form>
+
+        </header>
+
+
+        <!-- ==================================================
+             ONGLETS MESSAGES / MÉDIAS / DOCUMENTS
+        =================================================== -->
+
+        <nav class="group-content-tabs" aria-label="Contenu du groupe">
+
+            <button type="button"
+                    class="is-active"
+                    data-group-tab="messages"
+                    aria-selected="true">
+                Messages
+            </button>
+
+            <button type="button"
+                    data-group-tab="media"
+                    aria-selected="false">
+                Médias <span>{{ media_messages|length }}</span>
+            </button>
+
+            <button type="button"
+                    data-group-tab="documents"
+                    aria-selected="false">
+                Documents <span>{{ document_messages|length }}</span>
+            </button>
+
+        </nav>
+
+
+        <!-- ==================================================
+             ONGLET MESSAGES
+        =================================================== -->
+
+        <section class="group-tab-panel"
+                 data-group-panel="messages">
+
+            <div class="conversation-history" data-chat-history>
+
+                {% for message in messages_list %}
+
+                    {% if message.sender_id == current_user.id %}
+
+                        <!-- MESSAGE ENVOYÉ PAR L'UTILISATEUR CONNECTÉ -->
+
+                        <div class="chat-message-row own-message-row group-message-row"
+                             data-chat-message
+                             {% if message.expires_at %}
+                                 data-message-expires-at="{{ message.expires_at|date:'c' }}"
+                             {% endif %}>
+
+                            <article class="chat-message own-message">
+
+                                <div class="chat-message-header">
+
+                                    <strong>
+                                        Vous · {{ message.sender.username }}
+                                    </strong>
+
+                                    <small>
+                                        {{ message.created_at|date:"d/m H:i" }}
+                                    </small>
+
+                                </div>
+
+                                {% if message.ephemeral_duration_seconds %}
+
+                                    <small class="ephemeral-badge">
+                                        ⏳ Message éphémère
+                                    </small>
+
+                                {% endif %}
+
+                                {% if message.content %}
+
+                                    <p data-message-content>
+                                        {{ message.content|linebreaksbr }}
+                                    </p>
+
+                                {% endif %}
+
+                                {% if message.attachment %}
+
+                                    <div class="chat-attachment-preview">
+
+                                        {% if message.is_image_attachment %}
+
+                                            <a href="{% url 'message_attachment_preview' message.id %}"
+                                            target="_blank"
+                                            rel="noopener noreferrer">
+
+                                                <img
+                                                    src="{% url 'message_attachment_preview' message.id %}"
+                                                    alt="Image envoyée dans la conversation"
+                                                    class="chat-attachment-image"
+                                                    loading="lazy"
+                                                >
+
+                                            </a>
+
+                                        {% elif message.is_video_attachment %}
+
+                                            <video
+                                                class="chat-attachment-video"
+                                                controls
+                                                preload="metadata"
+                                                playsinline>
+
+                                                <source
+                                                    src="{% url 'message_attachment_preview' message.id %}"
+                                                    type="{{ message.attachment_mime }}"
+                                                >
+
+                                                Ton navigateur ne prend pas en charge la lecture vidéo.
+
+                                            </video>
+
+                                        {% else %}
+
+                                            <a class="attachment-link"
+                                            href="{% url 'download_message_attachment' message.id %}">
+                                                ↓ Télécharger la pièce jointe
+                                            </a>
+
+                                        {% endif %}
+
+                                    </div>
+
+                                {% endif %}
+
+                                {% if message.edited_at %}
+
+                                    <small class="message-edited-label"
+                                           data-edited-label>
+                                        Modifié
+                                    </small>
+
+                                {% endif %}
+
+
+                                <!-- CONFIRMATIONS DE LECTURE -->
+
+                                <details class="receipt-details">
+
+                                    <summary>
+                                        Lectures : {{ message.read_receipts.count }}
+                                    </summary>
+
+                                    {% for receipt in message.read_receipts.all %}
+
+                                        <small>
+                                            {{ receipt.user.username }}
+                                            · {{ receipt.read_at|date:"d/m H:i" }}
+                                        </small>
+
+                                    {% empty %}
+
+                                        <small>Aucune lecture enregistrée.</small>
+
+                                    {% endfor %}
+
+                                </details>
+
+
+                                <!-- ACTIONS SUR LE MESSAGE -->
+
+                                <details class="message-actions">
+
+                                    <summary aria-label="Actions du message">
+                                        ⋯
+                                    </summary>
+
+                                    <div class="message-actions-menu">
+
+                                        {% if message.content %}
+
+                                            <details class="message-edit-details">
+
+                                                <summary>Modifier</summary>
+
+                                                <form method="POST"
+                                                      action="{% url 'edit_message' message.id %}"
+                                                      data-message-action="edit">
+
+                                                    {% csrf_token %}
+
+                                                    <textarea name="content"
+                                                              rows="3"
+                                                              required>{{ message.content }}</textarea>
+
+                                                    <button class="btn btn-secondary"
+                                                            type="submit">
+                                                        Enregistrer
+                                                    </button>
+
+                                                </form>
+
+                                            </details>
+
+                                        {% endif %}
+
+                                        <form method="POST"
+                                              action="{% url 'hide_message_for_me' message.id %}"
+                                              data-message-action="hide">
+
+                                            {% csrf_token %}
+
+                                            <button type="submit"
+                                                    class="message-danger-action">
+                                                Supprimer pour moi
+                                            </button>
+
+                                        </form>
+
+                                    </div>
+
+                                </details>
+
+                            </article>
+
+
+                            <!-- PHOTO DE L'UTILISATEUR CONNECTÉ -->
+
+                            <span class="chat-message-avatar own-message-avatar">
+
+                                {% if current_user.profile.photo %}
+
+                                    <img
+                                        src="{% url 'profile_photo' current_user.username %}"
+                                        alt="Votre photo de profil"
+                                    >
+
+                                {% else %}
+
+                                    {{ current_user.username|first|upper }}
+
+                                {% endif %}
+
+                            </span>
+
+                        </div>
+
+
+                    {% else %}
+
+
+                        <!-- MESSAGE ENVOYÉ PAR UN AUTRE MEMBRE -->
+
+                        <div class="chat-message-row received-message-row group-message-row"
+                             data-chat-message
+                             {% if message.expires_at %}
+                                 data-message-expires-at="{{ message.expires_at|date:'c' }}"
+                             {% endif %}>
+
+
+                            <!-- PHOTO DU MEMBRE EXPÉDITEUR -->
+
+                            <span class="chat-message-avatar received-message-avatar">
+
+                                {% if message.sender.profile.photo %}
+
+                                    {% if message.sender.profile.is_public %}
+
+                                        <img
+                                            src="{% url 'profile_photo' message.sender.username %}"
+                                            alt="Photo de {{ message.sender.username }}"
+                                        >
+
+                                    {% else %}
+
+                                        {{ message.sender.username|first|upper }}
+
+                                    {% endif %}
+
+                                {% else %}
+
+                                    {{ message.sender.username|first|upper }}
+
+                                {% endif %}
+
+                            </span>
+
+
+                            <article class="chat-message received-message">
+
+                                <div class="chat-message-header">
+
+                                    <strong>{{ message.sender.username }}</strong>
+
+                                    <small>
+                                        {{ message.created_at|date:"d/m H:i" }}
+                                    </small>
+
+                                </div>
+
+                                {% if message.ephemeral_duration_seconds %}
+
+                                    <small class="ephemeral-badge">
+                                        ⏳ Message éphémère
+                                    </small>
+
+                                {% endif %}
+
+                                {% if message.content %}
+
+                                    <p data-message-content>
+                                        {{ message.content|linebreaksbr }}
+                                    </p>
+
+                                {% endif %}
+
+                                {% if message.attachment %}
+
+                                    <div class="chat-attachment-preview">
+
+                                        {% if message.is_image_attachment %}
+
+                                            <a href="{% url 'message_attachment_preview' message.id %}"
+                                            target="_blank"
+                                            rel="noopener noreferrer">
+
+                                                <img
+                                                    src="{% url 'message_attachment_preview' message.id %}"
+                                                    alt="Image envoyée dans la conversation"
+                                                    class="chat-attachment-image"
+                                                    loading="lazy"
+                                                >
+
+                                            </a>
+
+                                        {% elif message.is_video_attachment %}
+
+                                            <video
+                                                class="chat-attachment-video"
+                                                controls
+                                                preload="metadata"
+                                                playsinline>
+
+                                                <source
+                                                    src="{% url 'message_attachment_preview' message.id %}"
+                                                    type="{{ message.attachment_mime }}"
+                                                >
+
+                                                Ton navigateur ne prend pas en charge la lecture vidéo.
+
+                                            </video>
+
+                                        {% else %}
+
+                                            <a class="attachment-link"
+                                            href="{% url 'download_message_attachment' message.id %}">
+                                                ↓ Télécharger la pièce jointe
+                                            </a>
+
+                                        {% endif %}
+
+                                    </div>
+
+                                {% endif %}
+
+                                {% if message.edited_at %}
+
+                                    <small class="message-edited-label"
+                                           data-edited-label>
+                                        Modifié
+                                    </small>
+
+                                {% endif %}
+
+
+                                <!-- CONFIRMATIONS DE LECTURE -->
+
+                                <details class="receipt-details">
+
+                                    <summary>
+                                        Lectures : {{ message.read_receipts.count }}
+                                    </summary>
+
+                                    {% for receipt in message.read_receipts.all %}
+
+                                        <small>
+                                            {{ receipt.user.username }}
+                                            · {{ receipt.read_at|date:"d/m H:i" }}
+                                        </small>
+
+                                    {% empty %}
+
+                                        <small>Aucune lecture enregistrée.</small>
+
+                                    {% endfor %}
+
+                                </details>
+
+
+                                <!-- ACTIONS PERSONNELLES -->
+
+                                <details class="message-actions">
+
+                                    <summary aria-label="Actions du message">
+                                        ⋯
+                                    </summary>
+
+                                    <div class="message-actions-menu">
+
+                                        <form method="POST"
+                                              action="{% url 'hide_message_for_me' message.id %}"
+                                              data-message-action="hide">
+
+                                            {% csrf_token %}
+
+                                            <button type="submit"
+                                                    class="message-danger-action">
+                                                Supprimer pour moi
+                                            </button>
+
+                                        </form>
+
+                                    </div>
+
+                                </details>
+
+                            </article>
+
+                        </div>
+
+                    {% endif %}
+
+                {% empty %}
+
+                    <div class="empty-state chat-empty">
+
+                        <h3>Le groupe est prêt !</h3>
+
+                        <p>Envoie le premier message à tes membres.</p>
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+
+            <!-- COMPOSITEUR -->
+
+            <div class="message-composer">
+
+                <form method="POST"
+                      enctype="multipart/form-data"
+                      action="{% url 'send_group_message' group.id %}"
+                      class="chat-compose-form">
+
+                    {% csrf_token %}
+
+                    <div class="attachment-menu-wrap">
+
+                        <button class="plus-attach-button"
+                                type="button"
+                                data-menu-toggle
+                                aria-expanded="false"
+                                aria-controls="group-attachment-menu"
+                                aria-label="Ajouter une pièce jointe">
+                            ＋
+                        </button>
+
+                        <div class="attachment-menu attachment-menu-up"
+                             id="group-attachment-menu"
+                             hidden>
+
+                            <button type="button"
+                                    data-file-picker="group-attachment"
+                                    data-accept="image/*">
+                                ▧ Photo
+                            </button>
+
+                            <button type="button"
+                                    data-file-picker="group-attachment"
+                                    data-accept="video/*">
+                                ▷ Vidéo
+                            </button>
+
+                            <button type="button"
+                                    data-file-picker="group-attachment"
+                                    data-accept="*/*">
+                                ⌁ Fichier
+                            </button>
+
+                        </div>
+
+                    </div>
+
+
+                    <label class="sr-only" for="group-content">
+                        Message au groupe
+                    </label>
+
+                    <textarea class="chat-input"
+                              name="content"
+                              id="group-content"
+                              rows="1"
+                              data-autogrow
+                              placeholder="Écris au groupe…"></textarea>
+
+
+                    <!-- DURÉE PERSONNALISÉE -->
+
+                    <details class="message-duration-picker"
+                             {% if not ephemeral_settings.enabled %}hidden{% endif %}>
+
+                        <summary title="Changer la durée de ce message">
+                            ⏳
+                        </summary>
+
+                        <label class="sr-only" for="group-duration">
+                            Durée de ce message
+                        </label>
+
+                        <select id="group-duration"
+                                name="ephemeral_duration_override"
+                                aria-label="Durée de ce message">
+
+                            <option value="">Durée par défaut</option>
+                            <option value="30">30 secondes</option>
+                            <option value="60">1 minute</option>
+                            <option value="300">5 minutes</option>
+                            <option value="3600">1 heure</option>
+                            <option value="86400">24 heures</option>
+                            <option value="604800">7 jours</option>
+
+                        </select>
+
+                    </details>
+
+
+                    <input class="visually-hidden-file"
+                           type="file"
+                           id="group-attachment"
+                           name="attachment"
+                           data-file-input>
+
+                    <button class="icon-submit"
+                            type="submit"
+                            aria-label="Envoyer le message">
+                        ➤
+                    </button>
+
+                </form>
+
+                <div class="selected-file-name chat-file-name"
+                     data-file-name
+                     hidden>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ==================================================
+             ONGLET MÉDIAS
+        =================================================== -->
+
+        <section class="group-tab-panel group-asset-panel"
+                 data-group-panel="media"
+                 hidden>
+
+            <h3>Médias partagés</h3>
+
+            <div class="group-media-grid">
+
+                {% for message in media_messages %}
+
+                    <article class="group-media-item">
+
+                        {% if message.attachment_mime|slice:":6" == "image/" %}
+
+                            <a href="{% url 'message_attachment_preview' message.id %}"
+                               target="_blank"
+                               rel="noopener">
+
+                                <img
+                                    src="{% url 'message_attachment_preview' message.id %}"
+                                    alt="Image partagée"
+                                    loading="lazy"
+                                >
+
+                            </a>
+
+                        {% else %}
+
+                            <a class="group-media-video"
+                               href="{% url 'message_attachment_preview' message.id %}"
+                               target="_blank"
+                               rel="noopener">
+                                ▶ Ouvrir la vidéo
+                            </a>
+
+                        {% endif %}
+
+                        <small>
+                            {{ message.sender.username }}
+                            · {{ message.created_at|date:"d/m/Y H:i" }}
+                        </small>
+
+                        <a class="asset-download"
+                           href="{% url 'download_message_attachment' message.id %}">
+                            Télécharger
+                        </a>
+
+                    </article>
+
+                {% empty %}
+
+                    <p class="empty-state">
+                        Aucune photo ou vidéo partagée dans ce groupe.
+                    </p>
+
+                {% endfor %}
+
+            </div>
+
+        </section>
+
+
+        <!-- ==================================================
+             ONGLET DOCUMENTS
+        =================================================== -->
+
+        <section class="group-tab-panel group-asset-panel"
+                 data-group-panel="documents"
+                 hidden>
+
+            <h3>Documents partagés</h3>
+
+            <div class="group-document-list">
+
+                {% for message in document_messages %}
+
+                    <article class="group-document-item">
+
+                        <span class="document-icon">▤</span>
+
+                        <span>
+
+                            <strong>
+                                {{ message.attachment.name|cut:"messages/" }}
+                            </strong>
+
+                            <small>
+                                {{ message.sender.username }}
+                                · {{ message.created_at|date:"d/m/Y H:i" }}
+                            </small>
+
+                        </span>
+
+                        <a href="{% url 'download_message_attachment' message.id %}">
+                            Télécharger
+                        </a>
+
+                    </article>
+
+                {% empty %}
+
+                    <p class="empty-state">
+                        Aucun document partagé dans ce groupe.
+                    </p>
+
+                {% endfor %}
+
+            </div>
+
+        </section>
+
+    </section>
+
+</section>
+
+{% endblock %}

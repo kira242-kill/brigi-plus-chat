@@ -1,0 +1,305 @@
+
+{% extends "accounts/base.html" %}
+
+{% block title %}Mes amis | Brigi + Chat{% endblock %}
+
+{% block content %}
+
+<main class="friends-dashboard">
+
+    <!-- EN-TÊTE FUTURISTE -->
+    <section class="friends-hero">
+
+        <div class="friends-hero-content">
+
+            <span class="friends-eyebrow">
+                BRIGI NETWORK / SOCIAL CONNECTION
+            </span>
+
+            <h1>Mon réseau <span>social.</span></h1>
+
+            <p>
+                Retrouve tes contacts, découvre de nouveaux utilisateurs
+                et développe ton réseau.
+            </p>
+
+            <div class="friends-hero-indicator">
+                <span class="friends-status-dot"></span>
+                TON ESPACE DE CONNEXIONS
+            </div>
+
+        </div>
+
+        <div class="friends-hero-stats">
+
+            <div class="friends-stat-card">
+                <span class="friends-stat-icon">◉</span>
+                <strong>{{ friendships|length }}</strong>
+                <small>CONNEXIONS</small>
+            </div>
+
+            <div class="friends-stat-card">
+                <span class="friends-stat-icon">◇</span>
+                <strong>{{ requests_received|length }}</strong>
+                <small>EN ATTENTE</small>
+            </div>
+
+        </div>
+
+        <div class="friends-orbit friends-orbit-one"></div>
+        <div class="friends-orbit friends-orbit-two"></div>
+
+    </section>
+
+
+    <!-- RECHERCHE -->
+    <section class="friends-section friends-search-panel">
+
+        <div class="friends-section-heading">
+
+            <div>
+                <span class="friends-eyebrow">NETWORK DISCOVERY</span>
+                <h2>Explorer les utilisateurs</h2>
+                <p>Recherche une personne par son nom d'utilisateur.</p>
+            </div>
+
+            <span class="friends-heading-icon">⌕</span>
+
+        </div>
+
+        <form method="GET" action="{% url 'friends' %}"
+              class="friends-search-form">
+
+            <span class="friends-search-symbol">⌕</span>
+
+            <input
+                type="text"
+                name="q"
+                placeholder="Rechercher un utilisateur..."
+                value="{{ search_query }}"
+                autocomplete="off"
+            >
+
+            <button type="submit">
+                Explorer <span>↗</span>
+            </button>
+
+        </form>
+
+        {% if search_query %}
+
+            <div class="friends-results-heading">
+                <h3>Résultats de recherche</h3>
+                <span>{{ users_found|length }} résultat(s)</span>
+            </div>
+
+            <div class="friends-list">
+
+                {% for result in users_found %}
+
+                    <article class="friends-user-row">
+
+                        <div class="friends-avatar">
+                            {{ result.username|first|upper }}
+                        </div>
+
+                        <div class="friends-user-info">
+                            <strong>{{ result.username }}</strong>
+                            <small>Utilisateur de Brigi + Chat</small>
+                        </div>
+
+                        <a class="friends-profile-link"
+                           href="{% url 'public_profile' result.username %}">
+                            Profil <span>↗</span>
+                        </a>
+
+                        <form method="POST"
+                              action="{% url 'send_friend_request' result.username %}">
+                            {% csrf_token %}
+
+                            <button class="friends-add-button" type="submit">
+                                <span>＋</span> Ajouter
+                            </button>
+                        </form>
+
+                    </article>
+
+                {% empty %}
+
+                    <div class="friends-empty">
+                        <span>⌕</span>
+                        <strong>Aucun utilisateur trouvé</strong>
+                        <p>Essaie avec un autre nom d'utilisateur.</p>
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+        {% endif %}
+
+    </section>
+
+
+    <!-- DEMANDES REÇUES -->
+    <section class="friends-section">
+
+        <div class="friends-section-heading">
+
+            <div>
+                <span class="friends-eyebrow">INCOMING CONNECTIONS</span>
+                <h2>Demandes reçues</h2>
+                <p>Les personnes qui souhaitent rejoindre ton réseau.</p>
+            </div>
+
+            <span class="friends-count">
+                {{ requests_received|length }}
+            </span>
+
+        </div>
+
+        <div class="friends-list">
+
+            {% for friend_request in requests_received %}
+
+                <article class="friends-user-row friends-pending-row">
+
+                    <div class="friends-avatar friends-avatar-pending">
+                        {{ friend_request.requester.username|first|upper }}
+                    </div>
+
+                    <div class="friends-user-info">
+                        <strong>{{ friend_request.requester.username }}</strong>
+                        <small>Demande de connexion</small>
+                    </div>
+
+                    <div class="friends-pending-actions">
+
+                        <form method="POST"
+                              action="{% url 'respond_friend_request' friend_request.id %}">
+                            {% csrf_token %}
+
+                            <button type="submit"
+                                    name="action"
+                                    value="accept"
+                                    class="friends-accept-button">
+                                ✓ Accepter
+                            </button>
+                        </form>
+
+                        <form method="POST"
+                              action="{% url 'respond_friend_request' friend_request.id %}">
+                            {% csrf_token %}
+
+                            <button type="submit"
+                                    name="action"
+                                    value="reject"
+                                    class="friends-reject-button">
+                                Refuser
+                            </button>
+                        </form>
+
+                    </div>
+
+                </article>
+
+            {% empty %}
+
+                <div class="friends-empty">
+                    <span>◇</span>
+                    <strong>Aucune demande pour le moment</strong>
+                    <p>Les nouvelles demandes apparaîtront ici.</p>
+                </div>
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+
+    <!-- LISTE DES AMIS -->
+    <section class="friends-section">
+
+        <div class="friends-section-heading">
+
+            <div>
+                <span class="friends-eyebrow">CONNECTED MEMBERS</span>
+                <h2>Mon cercle de contacts</h2>
+                <p>Retrouve toutes les personnes avec lesquelles tu es connecté.</p>
+            </div>
+
+            <span class="friends-count">
+                {{ friendships|length }}
+            </span>
+
+        </div>
+
+        <div class="friends-list">
+
+            {% for friendship in friendships %}
+
+                {% if friendship.requester_id == request.user.id %}
+                    {% with contact=friendship.receiver %}
+                        <article class="friends-user-row">
+
+                            <div class="friends-avatar">
+                                {{ contact.username|first|upper }}
+                            </div>
+
+                            <div class="friends-user-info">
+                                <strong>{{ contact.username }}</strong>
+                                <small><span class="friends-status-dot"></span> Connecté à ton réseau</small>
+                            </div>
+
+                            <a class="friends-profile-link"
+                               href="{% url 'public_profile' contact.username %}">
+                                Voir le profil <span>↗</span>
+                            </a>
+
+                        </article>
+                    {% endwith %}
+
+                {% else %}
+                    {% with contact=friendship.requester %}
+                        <article class="friends-user-row">
+
+                            <div class="friends-avatar">
+                                {{ contact.username|first|upper }}
+                            </div>
+
+                            <div class="friends-user-info">
+                                <strong>{{ contact.username }}</strong>
+                                <small><span class="friends-status-dot"></span> Connecté à ton réseau</small>
+                            </div>
+
+                            <a class="friends-profile-link"
+                               href="{% url 'public_profile' contact.username %}">
+                                Voir le profil <span>↗</span>
+                            </a>
+
+                        </article>
+                    {% endwith %}
+                {% endif %}
+
+            {% empty %}
+
+                <div class="friends-empty">
+                    <span>◎</span>
+                    <strong>Ton réseau commence ici</strong>
+                    <p>Explore les utilisateurs et ajoute tes premiers amis.</p>
+                </div>
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+    <div class="friends-footer-note">
+        BRIGI + CHAT <span>·</span> CONNECTER. PARTAGER. ÉCHANGER.
+    </div>
+
+</main>
+
+{% endblock %}

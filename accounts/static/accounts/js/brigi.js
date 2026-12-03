@@ -1,0 +1,501 @@
+
+    // Agrandit les zones de texte au fur et à mesure de la saisie.
+    document.querySelectorAll('[data-autogrow]').forEach((field) => {
+        const resize = () => {
+            field.style.height = 'auto';
+            field.style.height = `${Math.min(field.scrollHeight, 420)}px`;
+        };
+        field.addEventListener('input', resize);
+        resize();
+    });
+
+    // Ouvre ou ferme les petits menus de pièces jointes.
+    document.querySelectorAll('[data-menu-toggle]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const menuId = button.getAttribute('aria-controls');
+            const menu = document.getElementById(menuId);
+            if (!menu) return;
+            const willOpen = menu.hidden;
+            document.querySelectorAll('.attachment-menu').forEach((otherMenu) => {
+                otherMenu.hidden = true;
+            });
+            document.querySelectorAll('[data-menu-toggle]').forEach((otherButton) => {
+                otherButton.setAttribute('aria-expanded', 'false');
+            });
+            menu.hidden = !willOpen;
+            button.setAttribute('aria-expanded', String(willOpen));
+        });
+    });
+
+    // Déclenche le bon sélecteur de fichier sans afficher le champ natif.
+    document.querySelectorAll('[data-file-picker]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const input = document.getElementById(button.dataset.filePicker);
+            if (!input) return;
+            if (button.dataset.accept) input.accept = button.dataset.accept;
+            input.click();
+            const menu = button.closest('.attachment-menu');
+            if (menu) menu.hidden = true;
+            const toggle = menu && document.querySelector(`[aria-controls="${menu.id}"]`);
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        });
+    });
+
+    // Affiche le nom du fichier choisi et empêche une sélection concurrente image/vidéo.
+    document.querySelectorAll('[data-file-input]').forEach((input) => {
+        input.addEventListener('change', () => {
+            const form = input.closest('form');
+            const label = form && form.querySelector('[data-file-name]')
+                ? form.querySelector('[data-file-name]')
+                : document.querySelector('[data-file-name]');
+            if (input.files && input.files.length) {
+                if (input.name === 'image' || input.name === 'video') {
+                    const otherName = input.name === 'image' ? 'video' : 'image';
+                    const other = form && form.querySelector(`input[name="${otherName}"]`);
+                    if (other) other.value = '';
+                }
+                if (label) {
+                    label.textContent = `Fichier sélectionné : ${input.files[0].name}`;
+                    label.hidden = false;
+                }
+            } else if (label) {
+                label.textContent = '';
+                label.hidden = true;
+            }
+        });
+    });
+
+    // Ferme les menus lorsque l'utilisateur clique ailleurs.
+    document.addEventListener('click', (event) => {
+        if (event.target.closest('.attachment-menu-wrap')) return;
+        document.querySelectorAll('.attachment-menu').forEach((menu) => { menu.hidden = true; });
+        document.querySelectorAll('[data-menu-toggle]').forEach((button) => {
+            button.setAttribute('aria-expanded', 'false');
+        });
+    });
+
+    // Place la conversation sur les messages les plus récents.
+    document.querySelectorAll('[data-chat-history]').forEach((history) => {
+        history.scrollTop = history.scrollHeight;
+    });
+
+    // ==========================================================
+    // COMMENTAIRES, RÉPONSES ET J'AIME — AJAX
+    // Fonctionne dans la page détail et dans la fenêtre modale.
+    // ==========================================================
+
+    document.addEventListener('submit', async (event) => {
+        const form = event.target.closest('.comment-ajax-form');
+        if (!form) return;
+
+        event.preventDefault();
+
+        if (form.dataset.submitting === 'true') return;
+
+        const submitButton = form.querySelector('button[type="submit"]');
+
+        // Détermine la liste correspondant au formulaire utilisé.
+        const modal = form.closest('#comments-modal');
+        const container = modal || document;
+        const list = container.querySelector('[data-comment-list]');
+
+        if (!list) {
+            console.error('Liste des commentaires introuvable.');
+            return;
+        }
+
+        form.dataset.submitting = 'true';
+        if (submitButton) submitButton.disabled = true;
+
+        const oldScrollY = window.scrollY;
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || 'La requête a échoué.');
+            }
+
+            list.innerHTML = data.html;
+
+            // Met à jour le compteur dans le bon espace.
+            const count = container.querySelector(
+                modal ? '[data-modal-comment-count]' : '.comment-count'
+            );
+
+            if (count) count.textContent = data.count;
+
+            // Vide uniquement le champ du formulaire principal.
+            if (form.classList.contains('comment-composer')) {
+                const textarea = form.querySelector('textarea');
+
+                if (textarea) {
+                    textarea.value = '';
+                    textarea.style.height = 'auto';
+                }
+            }
+
+            // Ouvre les réponses parentes pour rendre visible le commentaire.
+            if (data.focus_comment_id) {
+                const target = list.querySelector(
+                    `#comment-${data.focus_comment_id}`
+                );
+
+                if (target) {
+                    let parent = target.parentElement;
+
+                    while (parent) {
+                        if (parent.tagName === 'DETAILS') {
+                            parent.open = true;
+                        }
+                        parent = parent.parentElement;
+                    }
+
+                    target.scrollIntoView({
+                        block: 'nearest',
+                        behavior: 'smooth'
+                    });
+                } else if (!modal) {
+                    window.scrollTo({
+                        top: oldScrollY,
+                        behavior: 'instant'
+                    });
+                }
+            }
+
+        } catch (error) {
+            window.alert(error.message);
+
+        } finally {
+            form.dataset.submitting = 'false';
+            if (submitButton) submitButton.disabled = false;
+        }
+    });
+
+
+// Menu latéral compact pour les écrans mobiles.
+document.addEventListener('DOMContentLoaded', () => {
+    const toggle = document.querySelector('[data-mobile-menu-toggle]');
+    const menu = document.getElementById('mobile-site-menu');
+    if (!toggle || !menu) return;
+
+    const closeMenu = () => {
+        menu.classList.remove('is-open');
+        toggle.classList.remove('is-active');
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-label', 'Ouvrir le menu de navigation');
+    };
+
+    toggle.addEventListener('click', () => {
+        const opening = !menu.classList.contains('is-open');
+        menu.classList.toggle('is-open', opening);
+        toggle.classList.toggle('is-active', opening);
+        toggle.setAttribute('aria-expanded', String(opening));
+        toggle.setAttribute('aria-label', opening ? 'Fermer le menu de navigation' : 'Ouvrir le menu de navigation');
+    });
+
+    menu.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu));
+    document.addEventListener('click', (event) => {
+        if (!menu.contains(event.target) && !toggle.contains(event.target)) closeMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closeMenu();
+    });
+    window.addEventListener('resize', () => {
+        if (window.innerWidth > 760) closeMenu();
+    });
+});
+
+// ==========================================================
+// THÈMES SANS RECHARGER LA PAGE
+// Le contenu en cours de rédaction reste dans les champs.
+// ==========================================================
+async function brigiSubmitThemeForm(form) {
+    const submitButton = form.querySelector('button[type="submit"]');
+    const selector = form.querySelector('[data-theme-palette-select]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) {
+            throw new Error(data.error || 'Impossible d’enregistrer le thème.');
+        }
+
+        // Modification des attributs CSS à chaud, sans navigation ni perte du brouillon.
+        document.documentElement.dataset.theme = data.theme;
+        document.documentElement.dataset.mode = data.mode;
+
+        const modeForm = document.querySelector('[data-theme-ajax="mode"]');
+        if (modeForm) {
+            const modeInput = modeForm.querySelector('input[name="mode"]');
+            const modeButton = modeForm.querySelector('button[type="submit"]');
+            if (modeInput) modeInput.value = data.mode === 'light' ? 'dark' : 'light';
+            if (modeButton) {
+                const nextMode = data.mode === 'light' ? 'sombre' : 'clair';
+                const icon = modeButton.querySelector('.theme-mode-icon');
+
+                if (icon) {
+                    icon.textContent = data.mode === 'light' ? '☾' : '☀';
+                }
+
+                modeButton.title = `Passer au mode ${nextMode}`;
+                modeButton.setAttribute(
+                    'aria-label',
+                    `Passer au mode ${nextMode}`
+                );
+            }
+        }
+
+        if (selector) selector.value = data.theme;
+    } catch (error) {
+        // On restaure le choix visuel du sélecteur si le serveur refuse la demande.
+        if (selector) selector.value = document.documentElement.dataset.theme || 'glacier';
+        let notice = form.querySelector('[data-theme-feedback]');
+        if (!notice) {
+            notice = document.createElement('small');
+            notice.dataset.themeFeedback = 'true';
+            notice.className = 'theme-feedback';
+            form.appendChild(notice);
+        }
+        notice.textContent = error.message;
+    } finally {
+        if (submitButton) submitButton.disabled = false;
+    }
+}
+
+document.addEventListener('submit', (event) => {
+    const form = event.target.closest('[data-theme-ajax]');
+    if (!form) return;
+    event.preventDefault();
+    brigiSubmitThemeForm(form);
+});
+
+document.addEventListener('change', (event) => {
+    const selector = event.target.closest('[data-theme-palette-select]');
+    if (!selector) return;
+    const form = selector.closest('form[data-theme-ajax="palette"]');
+    if (form) brigiSubmitThemeForm(form);
+});
+
+// ==========================================================
+// ENREGISTRER LES RÉGLAGES ÉPHÉMÈRES SANS RECHARGEMENT
+// ==========================================================
+document.addEventListener('submit', async (event) => {
+    const form = event.target.closest('[data-chat-settings-form]');
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    const feedback = form.querySelector('[data-settings-feedback]');
+    if (button) button.disabled = true;
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) {
+            throw new Error(data.error || 'Impossible d’enregistrer les réglages.');
+        }
+        if (feedback) feedback.textContent = data.enabled
+            ? 'Messages éphémères activés pour les prochains envois.'
+            : 'Messages éphémères désactivés pour les prochains envois.';
+
+        // Met à jour la présence du sélecteur de durée au prochain envoi
+        // sans recharger la page : la page ne perd donc aucun texte saisi.
+        const composer = document.querySelector('.chat-compose-form');
+        const durationPicker = composer && composer.querySelector('.message-duration-picker');
+        if (durationPicker) durationPicker.hidden = !data.enabled;
+    } catch (error) {
+        if (feedback) feedback.textContent = error.message;
+    } finally {
+        if (button) button.disabled = false;
+    }
+});
+
+// Retire de l'écran les messages dont le délai est arrivé à échéance.
+function brigiHideExpiredMessages() {
+    const now = Date.now();
+    document.querySelectorAll('[data-message-expires-at]').forEach((message) => {
+        const expiry = Date.parse(message.dataset.messageExpiresAt);
+        if (Number.isFinite(expiry) && expiry <= now) {
+            message.classList.add('is-expired');
+            window.setTimeout(() => message.remove(), 220);
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    brigiHideExpiredMessages();
+    window.setInterval(brigiHideExpiredMessages, 1000);
+});
+
+
+// ==========================================================
+// ACTIONS DE MESSAGES SANS RECHARGER LA CONVERSATION
+// ==========================================================
+document.addEventListener('submit', async (event) => {
+    const form = event.target.closest('[data-message-action], [data-conversation-action]');
+    if (!form) return;
+    event.preventDefault();
+    const action = form.dataset.messageAction || form.dataset.conversationAction;
+    if (action === 'clear' && !window.confirm('Effacer cette discussion uniquement de ton historique ? Les autres participants conserveront leurs messages.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST', body: new FormData(form),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || data.message || 'Action impossible.');
+        if (action === 'hide') {
+            const article = form.closest('[data-chat-message]');
+            if (article) article.remove();
+        } else if (action === 'edit') {
+            const article = form.closest('[data-chat-message]');
+            const content = article && article.querySelector('[data-message-content]');
+            if (content) content.textContent = data.content;
+            else if (article) {
+                const paragraph = article.querySelector('p');
+                if (paragraph) paragraph.textContent = data.content;
+            }
+            if (article && !article.querySelector('[data-edited-label]')) {
+                const label = document.createElement('small');
+                label.className = 'message-edited-label'; label.dataset.editedLabel = 'true';
+                label.textContent = 'Modifié'; article.appendChild(label);
+            }
+            const details = form.closest('details'); if (details) details.open = false;
+        } else if (action === 'clear') {
+            document.querySelectorAll('[data-chat-message]').forEach((item) => item.remove());
+            const history = document.querySelector('[data-chat-history]');
+            if (history) {
+                const empty = document.createElement('div'); empty.className = 'empty-state chat-empty';
+                empty.textContent = 'Discussion effacée de ton historique. Les autres participants conservent leurs messages.';
+                history.appendChild(empty);
+            }
+        }
+    } catch (error) {
+        window.alert(error.message);
+    } finally {
+        if (button) button.disabled = false;
+    }
+});
+
+// Onglets Messages / Médias / Documents dans un groupe.
+document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-group-tab]');
+    if (!button) return;
+    const shell = button.closest('.group-chat-shell');
+    if (!shell) return;
+    const selected = button.dataset.groupTab;
+    shell.querySelectorAll('[data-group-tab]').forEach((item) => {
+        const active = item === button;
+        item.classList.toggle('is-active', active);
+        item.setAttribute('aria-selected', String(active));
+    });
+    shell.querySelectorAll('[data-group-panel]').forEach((panel) => {
+        panel.hidden = panel.dataset.groupPanel !== selected;
+    });
+});
+
+
+// ==========================================================
+// J'AIME AJAX — ACCUEIL BRIGI + CHAT
+// Mise à jour sans rechargement de la page.
+// ==========================================================
+
+document.addEventListener('submit', async (event) => {
+
+    const form = event.target.closest('.like-ajax-form');
+
+    if (!form) return;
+
+    event.preventDefault();
+
+    // Évite les doubles clics pendant la requête.
+    if (form.dataset.submitting === 'true') return;
+
+    const button = form.querySelector('[data-like-button]');
+    const label = button?.querySelector('[data-like-label]');
+    const articleCard = form.closest('.article-card');
+
+    if (!button || !articleCard) return;
+
+    form.dataset.submitting = 'true';
+    button.disabled = true;
+
+    try {
+
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            credentials: 'same-origin'
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.ok) {
+            throw new Error('Impossible de modifier le J’aime.');
+        }
+
+        // Actualise l'apparence du bouton.
+        button.classList.toggle('is-liked', data.liked);
+
+        button.setAttribute(
+            'aria-pressed',
+            String(data.liked)
+        );
+
+        if (label) {
+            label.textContent = data.liked ? 'Aimé' : "J'aime";
+        }
+
+        // Actualise le compteur.
+        const countElement = articleCard.querySelector('[data-like-count]');
+
+        if (countElement) {
+            countElement.textContent =
+                `👍 ${data.total_likes} J'aime`;
+        }
+
+        // Affiche ou masque le cœur à partir de 10 J'aime.
+        const heart = articleCard.querySelector('[data-popular-heart]');
+
+        if (heart) {
+            heart.hidden = data.total_likes < 10;
+        }
+
+    } catch (error) {
+
+        window.alert(error.message);
+
+    } finally {
+
+        form.dataset.submitting = 'false';
+        button.disabled = false;
+
+    }
+
+});
