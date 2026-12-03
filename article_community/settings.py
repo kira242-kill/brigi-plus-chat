@@ -250,9 +250,15 @@ LOGOUT_REDIRECT_URL = 'login'
 # à la vérification de sécurité CSRF.
 CSRF_FAILURE_VIEW = 'accounts.error_views.csrf_failure'
 
+
+
 # ==========================================================
 # CONFIGURATION DES JOURNAUX DU PROJET
 # ==========================================================
+
+# Crée automatiquement le dossier des journaux s'il n'existe pas.
+LOG_DIR = BASE_DIR / 'logs'
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 LOGGING = {
 
