@@ -3,7 +3,7 @@ import os
 
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
-
+import dj_database_url
 
 # ==========================================================
 # CHEMINS DU PROJET ET VARIABLES D'ENVIRONNEMENT
@@ -26,10 +26,13 @@ if not SECRET_KEY:
         "La variable SECRET_KEY est absente du fichier .env."
     )
 
-DEBUG = os.getenv('DEBUG', 'True').strip().lower() in (
+# En local, DEBUG=True vient du fichier .env.
+# En production, Render recevra DEBUG=False.
+DEBUG = os.getenv('DEBUG', 'False').strip().lower() in (
     'true', '1', 'yes', 'on'
 )
 
+# Hôtes autorisés.
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.getenv(
@@ -38,6 +41,35 @@ ALLOWED_HOSTS = [
     ).split(',')
     if host.strip()
 ]
+
+# Render fournit automatiquement le nom de domaine du service.
+RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME')
+
+if RENDER_EXTERNAL_HOSTNAME:
+    if RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+# Origines autorisées pour les formulaires POST.
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+
+if RENDER_EXTERNAL_HOSTNAME:
+    render_origin = f'https://{RENDER_EXTERNAL_HOSTNAME}'
+    if render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(render_origin)
+
+# Configuration HTTPS derrière le proxy de Render.
+SECURE_PROXY_SSL_HEADER = (
+    'HTTP_X_FORWARDED_PROTO',
+    'https'
+)
+
+SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -59,6 +91,8 @@ MIDDLEWARE = [
 
     # Protection générale des communications HTTP.
     'django.middleware.security.SecurityMiddleware',
+
+    'whitenoise.middleware.WhiteNoiseMiddleware',
 
     # Gestion personnalisée des erreurs 403 et 405.
     'accounts.middleware.CustomHTTPErrorMiddleware',
@@ -103,15 +137,37 @@ TEMPLATES = [
 WSGI_APPLICATION = 'article_community.wsgi.application'
 
 
-# Database
-# https://docs.djangoproject.com/en/6.1/ref/settings/#databases
+# ==========================================================
+# CONFIGURATION DE LA BASE DE DONNÉES
+# ==========================================================
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+DATABASE_URL = os.getenv('DATABASE_URL')
+
+if DATABASE_URL:
+    # PostgreSQL en production.
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=600,
+            conn_health_checks=True,
+            ssl_require=not DEBUG
+        )
     }
-}
+
+elif DEBUG:
+    # SQLite uniquement en développement local.
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
+
+else:
+    # Évite de démarrer en production avec une base SQLite éphémère.
+    raise ImproperlyConfigured(
+        "La variable DATABASE_URL est absente en production."
+    )
 
 
 # Password validation
@@ -145,8 +201,9 @@ USE_I18N = True
 USE_TZ = True
 
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.1/howto/static-files/
+# ==========================================================
+# FICHIERS STATIQUES : CSS, JAVASCRIPT, IMAGES
+# ==========================================================
 
 STATIC_URL = '/static/'
 
@@ -154,6 +211,20 @@ STATICFILES_DIRS = [
     BASE_DIR / 'static',
 ]
 
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
+
+# ==========================================================
+# FICHIERS MÉDIAS : PHOTOS ET VIDÉOS DES UTILISATEURS
+# ==========================================================
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
