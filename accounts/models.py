@@ -5,6 +5,42 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 import mimetypes
+import uuid
+
+from django.contrib.auth.models import AbstractUser
+
+
+# ==========================================================
+# MODELE DE BASE : IDENTIFIANTS UUID
+# ==========================================================
+
+class UUIDModel(models.Model):
+
+    # Chaque modèle qui hérite de cette classe
+    # possède automatiquement un identifiant UUID.
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False
+    )
+
+    class Meta:
+        abstract = True
+
+
+# ==========================================================
+# MODELE UTILISATEUR PERSONNALISE DE BRIGI + CHAT
+# ==========================================================
+
+class User(AbstractUser):
+
+    # Identifiant unique au format UUID.
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False
+    )
+
 
 # ==========================================================
 # FONCTION : CALCULER L'EXPIRATION D'UN STATUT APRÈS 24 HEURES
@@ -19,7 +55,7 @@ def status_expiration():
 # PROFIL UTILISATEUR
 # ==========================================================
 
-class Profile(models.Model):
+class Profile(UUIDModel):
 
     # Chaque utilisateur possède un seul profil.
     user = models.OneToOneField(
@@ -99,7 +135,7 @@ class Profile(models.Model):
 # PUBLICATIONS : TEXTES, PHOTOS ET VIDÉOS
 # ==========================================================
 
-class Article(models.Model):
+class Article(UUIDModel):
 
     # Auteur de la publication.
     author = models.ForeignKey(
@@ -167,7 +203,7 @@ class Article(models.Model):
 # PRÉFÉRENCES NÉGATIVES SUR LES PUBLICATIONS
 # ==========================================================
 
-class ArticleFeedback(models.Model):
+class ArticleFeedback(UUIDModel):
 
     FEEDBACK_CHOICES = [
         ('hidden', 'Masquer cette publication'),
@@ -199,12 +235,13 @@ class ArticleFeedback(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        # Un seul retour actif par utilisateur et publication.
         constraints = [
+            # Un utilisateur ne peut donner qu'un seul avis
+            # sur une même publication.
             models.UniqueConstraint(
                 fields=['user', 'article'],
                 name='unique_article_feedback'
-            )
+            ),
         ]
 
         indexes = [
@@ -220,7 +257,7 @@ class ArticleFeedback(models.Model):
 # CONSULTATIONS UNIQUES DES PUBLICATIONS
 # ==========================================================
 
-class ArticleView(models.Model):
+class ArticleView(UUIDModel):
 
     # Publication consultée.
     article = models.ForeignKey(
@@ -279,7 +316,7 @@ class ArticleView(models.Model):
 # SUIVI DES CONSULTATIONS ET DU VISIONNAGE DES PUBLICATIONS
 # ==========================================================
 
-class ArticleEngagement(models.Model):
+class ArticleEngagement(UUIDModel):
 
     EVENT_CHOICES = [
         ('impression', 'Publication affichée à l’écran'),
@@ -360,7 +397,7 @@ class ArticleEngagement(models.Model):
 # PRÉFÉRENCES DU FIL D'ACTUALITÉ
 # ==========================================================
 
-class FeedPreference(models.Model):
+class FeedPreference(UUIDModel):
 
     FEED_MODE_CHOICES = [
         ('personalized', 'Personnalisé'),
@@ -397,7 +434,7 @@ class FeedPreference(models.Model):
 # HASHTAGS
 # ==========================================================
 
-class Hashtag(models.Model):
+class Hashtag(UUIDModel):
 
     # Nom normalisé du hashtag, sans le symbole #.
     # Exemple : python, informatique, cisco.
@@ -428,7 +465,7 @@ class Hashtag(models.Model):
 # ASSOCIATION ENTRE PUBLICATIONS ET HASHTAGS
 # ==========================================================
 
-class ArticleHashtag(models.Model):
+class ArticleHashtag(UUIDModel):
 
     # Publication concernée.
     article = models.ForeignKey(
@@ -469,7 +506,7 @@ class ArticleHashtag(models.Model):
 # COMMENTAIRES ET RÉPONSES IMBRIQUÉES
 # ==========================================================
 
-class Comment(models.Model):
+class Comment(UUIDModel):
 
     # Publication concernée.
     article = models.ForeignKey(
@@ -500,6 +537,18 @@ class Comment(models.Model):
     # Date de création.
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            # Un commentaire ne peut pas être son propre parent.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(parent__isnull=True)
+                    | ~models.Q(parent=models.F('id'))
+                ),
+                name='comment_cannot_be_own_parent'
+            ),
+        ]
+
     # Nombre de J'aime sur ce commentaire.
     @property
     def likes_count(self):
@@ -514,7 +563,7 @@ class Comment(models.Model):
 # J'AIME SUR LES PUBLICATIONS
 # ==========================================================
 
-class Like(models.Model):
+class Like(UUIDModel):
 
     # Publication aimée.
     article = models.ForeignKey(
@@ -550,7 +599,7 @@ class Like(models.Model):
 # J'AIME SUR LES COMMENTAIRES
 # ==========================================================
 
-class CommentLike(models.Model):
+class CommentLike(UUIDModel):
 
     # Commentaire concerné.
     comment = models.ForeignKey(
@@ -586,7 +635,7 @@ class CommentLike(models.Model):
 # PARTAGE DES PUBLICATIONS
 # ==========================================================
 
-class Share(models.Model):
+class Share(UUIDModel):
 
     # Publication partagée.
     article = models.ForeignKey(
@@ -613,7 +662,7 @@ class Share(models.Model):
 # DEMANDES D'AMITIÉ
 # ==========================================================
 
-class Friendship(models.Model):
+class Friendship(UUIDModel):
 
     # Utilisateur qui envoie la demande.
     requester = models.ForeignKey(
@@ -646,12 +695,18 @@ class Friendship(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        # Empêche les demandes identiques en double.
         constraints = [
+            # Empêche les demandes identiques en double.
             models.UniqueConstraint(
                 fields=['requester', 'receiver'],
                 name='unique_friend_request'
-            )
+            ),
+
+            # Empêche un utilisateur de s'envoyer une demande à lui-même.
+            models.CheckConstraint(
+                condition=~models.Q(requester=models.F('receiver')),
+                name='friendship_no_self_request'
+            ),
         ]
 
     def __str__(self):
@@ -662,7 +717,7 @@ class Friendship(models.Model):
 # GROUPES
 # ==========================================================
 
-class ChatGroup(models.Model):
+class ChatGroup(UUIDModel):
 
     # Nom du groupe.
     name = models.CharField(max_length=100)
@@ -695,7 +750,7 @@ class ChatGroup(models.Model):
 # MEMBRES DES GROUPES
 # ==========================================================
 
-class GroupMembership(models.Model):
+class GroupMembership(UUIDModel):
 
     # Groupe concerné.
     group = models.ForeignKey(
@@ -742,7 +797,7 @@ class GroupMembership(models.Model):
 # INVITATIONS AUX GROUPES
 # ==========================================================
 
-class GroupInvitation(models.Model):
+class GroupInvitation(UUIDModel):
 
     STATUS_CHOICES = [
         ('pending', 'En attente'),
@@ -806,7 +861,7 @@ class GroupInvitation(models.Model):
 # PARAMÈTRES DES MESSAGES ÉPHÉMÈRES PAR CONVERSATION
 # ==========================================================
 
-class ConversationSetting(models.Model):
+class ConversationSetting(UUIDModel):
     """Réglages des messages éphémères d'une conversation privée ou d'un groupe."""
 
     START_CHOICES = [
@@ -889,6 +944,14 @@ class ConversationSetting(models.Model):
                 ),
                 name='conversation_settings_exactly_one_target'
             ),
+            # Une conversation privée ne peut pas être avec soi-même.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(group__isnull=False)
+                    | ~models.Q(user_a=models.F('user_b'))
+                ),
+                name='private_users_not_same'
+            ),
         ]
 
     def __str__(self):
@@ -901,7 +964,7 @@ class ConversationSetting(models.Model):
 # MESSAGES PRIVÉS ET MESSAGES DE GROUPE
 # ==========================================================
 
-class Message(models.Model):
+class Message(UUIDModel):
 
     # Expéditeur du message.
     sender = models.ForeignKey(
@@ -1010,7 +1073,7 @@ class Message(models.Model):
 # ACCUSÉS DE LECTURE DES MESSAGES
 # ==========================================================
 
-class MessageRead(models.Model):
+class MessageRead(UUIDModel):
 
     # Message concerné.
     message = models.ForeignKey(
@@ -1043,7 +1106,7 @@ class MessageRead(models.Model):
 # ÉTAT PERSONNEL D'UNE CONVERSATION
 # ==========================================================
 
-class ConversationState(models.Model):
+class ConversationState(UUIDModel):
     """Mémorise l'effacement d'une conversation pour un seul utilisateur."""
 
     user = models.ForeignKey(
@@ -1096,7 +1159,7 @@ class ConversationState(models.Model):
         return f'Conversation masquée pour {self.user} : {target}'
 
 
-class MessageHiddenForUser(models.Model):
+class MessageHiddenForUser(UUIDModel):
     """Masque un message dans l'historique d'un utilisateur uniquement."""
 
     message = models.ForeignKey(
@@ -1127,7 +1190,7 @@ class MessageHiddenForUser(models.Model):
 # STATUTS : PHOTO OU VIDÉO QUI EXPIRent APRÈS 24 HEURES
 # ==========================================================
 
-class Status(models.Model):
+class Status(UUIDModel):
 
     # Auteur du statut.
     user = models.ForeignKey(
@@ -1166,7 +1229,7 @@ class Status(models.Model):
 # NOTIFICATIONS
 # ==========================================================
 
-class Notification(models.Model):
+class Notification(UUIDModel):
 
     # Types de notifications disponibles.
     NOTIFICATION_TYPES = [
@@ -1249,7 +1312,7 @@ class Notification(models.Model):
 # MESSAGES ENTRE LES UTILISATEURS ET L'ADMINISTRATION
 # ==========================================================
 
-class SupportMessage(models.Model):
+class SupportMessage(UUIDModel):
 
     # Utilisateur concerné par la conversation.
     user = models.ForeignKey(
@@ -1282,7 +1345,7 @@ class SupportMessage(models.Model):
 # SIGNALEMENTS DE CONTENU
 # ==========================================================
 
-class ContentReport(models.Model):
+class ContentReport(UUIDModel):
 
     # Auteur du signalement.
     reporter = models.ForeignKey(
@@ -1318,6 +1381,24 @@ class ContentReport(models.Model):
     # Date du signalement.
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            # Un signalement doit concerner exactement une cible.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        article__isnull=False,
+                        comment__isnull=True
+                    )
+                    | models.Q(
+                        article__isnull=True,
+                        comment__isnull=False
+                    )
+                ),
+                name='report_one_target_only'
+            ),
+        ]
+
     def __str__(self):
         return f"Signalement de {self.reporter.username}"
 
@@ -1326,7 +1407,7 @@ class ContentReport(models.Model):
 # SUIVI DU TEMPS PASSÉ SUR L'APPLICATION
 # ==========================================================
 
-class ActivitySession(models.Model):
+class ActivitySession(UUIDModel):
 
     # Utilisateur concerné.
     user = models.ForeignKey(

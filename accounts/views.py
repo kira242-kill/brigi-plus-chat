@@ -1246,22 +1246,6 @@ def create_article(request):
 
 
 # ==========================================================
-# CHARGER LES COMMENTAIRES POUR LA FENÊTRE AJAX
-# ==========================================================
-
-@require_GET
-def load_article_comments(request, article_id):
-
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
-
-    return comment_list_json(request, article)
-
-# ==========================================================
 # DÉTAIL D'UNE PUBLICATION
 # ==========================================================
 
@@ -1355,15 +1339,15 @@ def comment_list_json(request, article, focus_comment_id=None):
         'focus_comment_id': focus_comment_id,
     })
 
+
 # ==========================================================
 # CHARGER LES COMMENTAIRES D'UNE PUBLICATION EN AJAX
 # ==========================================================
 
-@login_required
-@active_account_required
 @require_GET
 def load_article_comments(request, article_id):
 
+    # Récupération d'une publication accessible au public.
     article = get_object_or_404(
         Article,
         id=article_id,
@@ -1371,8 +1355,9 @@ def load_article_comments(request, article_id):
         is_blocked=False
     )
 
+    # Les visiteurs peuvent consulter les commentaires.
+    # Seuls les utilisateurs connectés peuvent interagir.
     return comment_list_json(request, article)
-
 
 # ==========================================================
 # AJOUTER UN COMMENTAIRE
@@ -3129,8 +3114,6 @@ def inbox_view(request):
 
 @login_required
 @active_account_required
-@login_required
-@active_account_required
 def private_conversation(request, username):
     track_activity(request.user)
     other_user = get_object_or_404(User, username=username)
@@ -3602,29 +3585,50 @@ def admin_resolve_report(request, report_id):
 # ENVOYER UN SIGNALEMENT
 # ==========================================================
 
+
 @login_required
 @active_account_required
 @require_POST
 def report_article(request, article_id):
 
+    # Récupère uniquement un article publié et non bloqué.
     article = get_object_or_404(
         Article,
         id=article_id,
-        is_published=True
+        is_published=True,
+        is_blocked=False
     )
 
+    # Récupère et nettoie le motif du signalement.
     reason = request.POST.get('reason', '').strip()
 
-    if reason:
+    # Vérifie que le motif n'est pas vide.
+    if not reason:
+        messages.error(request, "Veuillez préciser le motif du signalement.")
+        return redirect('article_detail', article_id=article.id)
+
+    # Limite la longueur du motif selon le champ du modèle.
+    reason = reason[:ContentReport._meta.get_field('reason').max_length]
+
+    # Empêche un utilisateur de signaler plusieurs fois
+    # le même article tant qu'un signalement existe déjà.
+    existing_report = ContentReport.objects.filter(
+        reporter=request.user,
+        article=article
+    ).exists()
+
+    if existing_report:
+        messages.info(request, "Vous avez déjà signalé cette publication.")
+    else:
         ContentReport.objects.create(
             reporter=request.user,
             article=article,
             reason=reason
         )
-
-    messages.success(request, "Votre signalement a été transmis.")
+        messages.success(request, "Votre signalement a été transmis.")
 
     return redirect('article_detail', article_id=article.id)
+
 
 
 

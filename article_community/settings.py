@@ -87,6 +87,12 @@ INSTALLED_APPS = [
     'accounts.apps.AccountsConfig',
 ]
 
+# ==========================================================
+# MODÈLE UTILISATEUR PERSONNALISÉ
+# ==========================================================
+
+AUTH_USER_MODEL = 'accounts.User'
+
 MIDDLEWARE = [
 
     # Protection générale des communications HTTP.
