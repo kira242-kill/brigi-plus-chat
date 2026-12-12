@@ -175,6 +175,14 @@
     <div><span class="eyebrow">LA COMMUNAUTÉ</span><h2>Dernières publications</h2></div>
     {% if user.is_authenticated %}<a class="text-link" href="{% url 'create_article' %}">Partager quelque chose <span>＋</span></a>{% endif %}
 </div>
+<nav class="feed-tabs" aria-label="Type de fil">
+    <a class="feed-tab{% if feed_scope == 'all' %} is-active{% endif %}" href="{% url 'accueil' %}?scope=all">Tous</a>
+    {% if user.is_authenticated %}
+        <a class="feed-tab{% if feed_scope == 'following' %} is-active{% endif %}" href="{% url 'accueil' %}?scope=following">Abonnements</a>
+    {% else %}
+        <a class="feed-tab" href="{% url 'login' %}">Abonnements</a>
+    {% endif %}
+</nav>
 
 <div class="feed-layout">
     <section class="feed-column">
@@ -196,6 +204,13 @@
                         </span>
                         <span><strong>{{ article.author.username }}</strong><small>{{ article.created_at|date:"d/m/Y à H:i" }}</small></span>
                     </a>
+                    {% if user.is_authenticated and user != article.author %}
+                        <form method="POST" action="{% url 'toggle_follow' article.author.username %}" class="follow-inline-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button class="follow-inline-button" type="submit">{% if article.is_following_author %}Ne plus suivre{% else %}+ Suivre{% endif %}</button>
+                        </form>
+                    {% endif %}
                     {% if article.total_likes >= 10 %}
                         <span class="popular-heart"
                             data-popular-heart
@@ -210,9 +225,24 @@
                 {% if article.title and article.title != 'Publication' %}<h2 class="post-title">{{ article.title|hashtagify }}</h2>{% endif %}
 
                 {% if article.image %}
-                    <a class="post-media" href="{% url 'article_detail' article.id %}">
-                        <img src="{% url 'article_image' article.id %}" alt="Image de la publication">
+                    <a class="post-media" href="{% url 'article_detail' article.id %}"
+                       data-lightbox-src="{% url 'article_image' article.id %}"
+                       data-lightbox-alt="Image de la publication de {{ article.author.username }}">
+                        <img src="{% url 'article_image' article.id %}" alt="Image de la publication" loading="lazy">
                     </a>
+                {% endif %}
+
+                {% if article.gallery_images.all %}
+                    <div class="post-image-gallery">
+                        {% for gallery_image in article.gallery_images.all %}
+                            <a class="post-image-gallery-item" href="{% url 'article_detail' article.id %}"
+                               data-lightbox-src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                               data-lightbox-alt="Image {{ forloop.counter }} de la publication de {{ article.author.username }}">
+                                <img src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                                     alt="Image {{ forloop.counter }} de la publication" loading="lazy">
+                            </a>
+                        {% endfor %}
+                    </div>
                 {% endif %}
 
                 {% if article.video %}
@@ -242,6 +272,7 @@
                     <span data-like-count>👍 {{ article.total_likes }} J'aime</span>
                     <span>◉ {{ article.total_views }} vues</span>
                     <span>▢ {{ article.total_comments }} commentaires</span>
+                    <span>↗ {{ article.total_shares }} partages</span>
                 </div>
 
                 <div class="post-actions">
@@ -286,11 +317,35 @@
                         Commenter
                     </button>
                     <a class="post-action post-read" href="{% url 'article_detail' article.id %}">Lire la publication <span aria-hidden="true">→</span></a>
+                    {% if article.allow_repost %}
+                        <form method="POST" action="{% url 'share_article' article.id %}">
+                            {% csrf_token %}
+                            <button class="post-action" type="submit">↗ Partager</button>
+                        </form>
+                    {% endif %}
+                    {% if user.is_authenticated and user == article.author %}
+                        <a class="post-action" href="{% url 'edit_article' article.id %}">Modifier</a>
+                        <form method="POST" action="{% url 'delete_article' article.id %}" onsubmit="return confirm('Supprimer définitivement cette publication ?');">
+                            {% csrf_token %}
+                            <button class="post-action post-delete-action" type="submit">Supprimer</button>
+                        </form>
+                    {% endif %}
                 </div>
             </article>
         {% empty %}
-            <div class="empty-state"><h2>La communauté commence ici !</h2><p>Aucune publication n'est encore disponible. Sois parmi les premiers à partager quelque chose.</p>{% if user.is_authenticated %}<a class="btn" href="{% url 'create_article' %}">Publier maintenant</a>{% else %}<a class="btn" href="{% url 'register' %}">Rejoindre Brigi + Chat</a>{% endif %}</div>
+            {% if feed_scope == 'following' %}
+                <div class="empty-state"><h2>Ton fil Abonnements est vide</h2><p>Abonne-toi à des membres depuis leurs publications ou leurs profils pour retrouver leurs contenus ici.</p></div>
+            {% else %}
+                <div class="empty-state"><h2>La communauté commence ici !</h2><p>Aucune publication publique n'est encore disponible. Sois parmi les premiers à partager quelque chose.</p>{% if user.is_authenticated %}<a class="btn" href="{% url 'create_article' %}">Publier maintenant</a>{% else %}<a class="btn" href="{% url 'register' %}">Rejoindre Brigi + Chat</a>{% endif %}</div>
+            {% endif %}
         {% endfor %}
+        {% if page_obj.paginator.num_pages > 1 %}
+            <nav class="feed-pagination" aria-label="Pagination des publications">
+                {% if page_obj.has_previous %}<a class="btn btn-secondary" href="{% url 'accueil' %}?scope={{ feed_scope }}&page={{ page_obj.previous_page_number }}">← Précédent</a>{% endif %}
+                <span>Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+                {% if page_obj.has_next %}<a class="btn btn-secondary" href="{% url 'accueil' %}?scope={{ feed_scope }}&page={{ page_obj.next_page_number }}">Suivant →</a>{% endif %}
+            </nav>
+        {% endif %}
     </section>
 
     <aside class="feed-sidebar">

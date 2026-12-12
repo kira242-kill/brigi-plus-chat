@@ -80,7 +80,22 @@ class Profile(UUIDModel):
     # Biographie personnelle.
     bio = models.TextField(max_length=500, blank=True)
 
-    # Contrôle de la visibilité du profil.
+    # Informations complémentaires facultatives du profil.
+    city = models.CharField(max_length=200, blank=True, default='')
+    job = models.CharField(max_length=200, blank=True, default='')
+    interests = models.CharField(max_length=200, blank=True, default='')
+    external_link = models.URLField(max_length=200, blank=True, default='')
+
+    # Visibilité indépendante de chaque information sur le profil public.
+    # Les nouveaux profils affichent ces informations par défaut,
+    # mais chaque utilisateur peut désactiver chaque élément séparément.
+    show_bio = models.BooleanField(default=True)
+    show_city = models.BooleanField(default=True)
+    show_job = models.BooleanField(default=True)
+    show_interests = models.BooleanField(default=True)
+    show_external_link = models.BooleanField(default=True)
+
+    # Contrôle global de la visibilité du profil.
     is_public = models.BooleanField(default=True)
 
         # ==========================================================
@@ -146,7 +161,7 @@ class Article(UUIDModel):
 
     # Titre et contenu de la publication.
     title = models.CharField(max_length=200)
-    content = models.TextField()
+    content = models.TextField(max_length=2000)
 
     # Image facultative.
     image = models.ImageField(
@@ -164,6 +179,21 @@ class Article(UUIDModel):
 
     # Autorise ou interdit le téléchargement du média.
     allow_download = models.BooleanField(default=True)
+
+    # Autorise ou interdit le repartage de cette publication.
+    # Désactivé par défaut pour protéger les publications existantes.
+    allow_repost = models.BooleanField(default=False)
+
+    # Visibilité de la publication, indépendante de celle du profil.
+    VISIBILITY_CHOICES = [
+        ('public', 'Tout le monde'),
+        ('private', 'Moi uniquement'),
+    ]
+    visibility = models.CharField(
+        max_length=10,
+        choices=VISIBILITY_CHOICES,
+        default='public'
+    )
 
     # Contrôle la publication.
     is_published = models.BooleanField(default=True)
@@ -197,6 +227,32 @@ class Article(UUIDModel):
     # Représentation de la publication.
     def __str__(self):
         return self.title
+
+
+class ArticleImage(UUIDModel):
+
+    # Une publication peut posséder jusqu'à quatre images.
+    article = models.ForeignKey(
+        Article,
+        on_delete=models.CASCADE,
+        related_name='gallery_images'
+    )
+
+    image = models.ImageField(upload_to='articles/images/')
+
+    # Conserve l'ordre choisi lors du téléversement.
+    position = models.PositiveSmallIntegerField(default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['position', 'created_at']
+        indexes = [
+            models.Index(fields=['article', 'position']),
+        ]
+
+    def __str__(self):
+        return f"Image {self.position + 1} de {self.article.title}"
 
 
 # ==========================================================
@@ -711,6 +767,45 @@ class Friendship(UUIDModel):
 
     def __str__(self):
         return f"{self.requester} -> {self.receiver}"
+
+
+# ==========================================================
+# ABONNEMENTS ENTRE UTILISATEURS
+# ==========================================================
+
+class Follow(UUIDModel):
+    """Relation unilatérale : un utilisateur suit un autre utilisateur."""
+
+    follower = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='following_relations'
+    )
+    followed = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='follower_relations'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['follower', 'followed'],
+                name='unique_user_follow'
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(follower=models.F('followed')),
+                name='follow_no_self_follow'
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['follower', 'created_at']),
+            models.Index(fields=['followed', 'created_at']),
+        ]
+
+    def __str__(self):
+        return f"{self.follower} suit {self.followed}"
 
 
 # ==========================================================
@@ -1239,6 +1334,7 @@ class Notification(UUIDModel):
         ('comment_like', "J'aime sur un commentaire"),
         ('friend_request', 'Demande d’amitié'),
         ('friend_accepted', 'Demande d’amitié acceptée'),
+        ('follow', 'Nouvel abonnement'),
         ('message', 'Nouveau message'),
         ('group_invite', 'Invitation à un groupe'),
         ('warning', 'Avertissement administratif'),

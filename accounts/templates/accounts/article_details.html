@@ -12,18 +12,60 @@
         </a>
         {% if article.heart_visible %}<span class="popular-heart" aria-label="Publication très appréciée">♥</span>{% endif %}
     </header>
+    {% if user.is_authenticated and user == article.author %}
+        <div class="owner-post-controls">
+            <a class="btn btn-secondary" href="{% url 'edit_article' article.id %}">Modifier</a>
+            <form method="POST" action="{% url 'delete_article' article.id %}" onsubmit="return confirm('Supprimer définitivement cette publication ?');">
+                {% csrf_token %}
+                <button class="btn btn-danger" type="submit">Supprimer</button>
+            </form>
+        </div>
+    {% endif %}
+    {% if article.visibility == 'private' and user == article.author %}
+        <p class="article-visibility-badge">🔒 Visible uniquement par toi</p>
+    {% endif %}
     {% if article.title and article.title != 'Publication' %}<h1 class="post-title">{{ article.title }}</h1>{% endif %}
-    {% if article.image %}<img class="detail-media" src="{% url 'article_image' article.id %}" alt="Image de la publication">{% endif %}
+    {% if article.image %}
+        <a class="detail-media-link" href="{% url 'article_image' article.id %}"
+           data-lightbox-src="{% url 'article_image' article.id %}" data-lightbox-alt="Image de la publication">
+            <img class="detail-media" src="{% url 'article_image' article.id %}" alt="Image de la publication">
+        </a>
+    {% endif %}
+    {% if article.gallery_images.all %}
+        <div class="detail-image-gallery">
+            {% for gallery_image in article.gallery_images.all %}
+                <a class="detail-image-gallery-item" href="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                   data-lightbox-src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                   data-lightbox-alt="Image {{ forloop.counter }} de la publication">
+                    <img src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                         alt="Image {{ forloop.counter }} de la publication">
+                </a>
+            {% endfor %}
+        </div>
+    {% endif %}
     {% if article.video %}<div class="media-placeholder"><span>▶</span><strong>Publication vidéo</strong>{% if article.allow_download or user == article.author %}<a href="{% url 'download_article_media' article.id %}">Télécharger la vidéo</a>{% endif %}</div>{% endif %}
     <div class="article-content detail-content">{{ article.content|linebreaks }}</div>
-    <div class="post-stats detail-stats"><span>👍 {{ article.likes_count }} J'aime</span><span>◉ {{ total_views }} vues</span><span>▢ {{ article.comments.count }} commentaires</span></div>
+    <div class="post-stats detail-stats"><span>👍 {{ article.likes_count }} J'aime</span><span>◉ {{ total_views }} vues</span><span>▢ {{ article.comments.count }} commentaires</span><span>↗ {{ article.shares_count }} partages</span></div>
     <div class="post-actions detail-actions">
         {% if user.is_authenticated %}
             <form method="POST" action="{% url 'toggle_like' article.id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="post-action{% if is_liked %} is-liked{% endif %}"><span>👍</span>{% if is_liked %}Aimé{% else %}J'aime{% endif %}</button></form>
         {% else %}<a class="post-action" href="{% url 'login' %}"><span>👍</span> J'aime</a>{% endif %}
         <a class="post-action" href="#comments"><span>▢</span> Commentaires</a>
+        {% if article.allow_repost and article.visibility == 'public' %}
+            <form method="POST" action="{% url 'share_article' article.id %}">
+                {% csrf_token %}
+                <button class="post-action" type="submit">↗ Partager</button>
+            </form>
+        {% endif %}
     </div>
     {% if article.image and article.allow_download or user == article.author and article.image %}<a class="download-link" href="{% url 'download_article_media' article.id %}">Télécharger l'image</a>{% elif article.image %}<p class="muted-text">Le téléchargement de cette image est désactivé par son auteur.</p>{% endif %}
+    {% if article.gallery_images.all and article.allow_download or article.gallery_images.all and user == article.author %}
+        <div class="gallery-download-links">
+            {% for gallery_image in article.gallery_images.all %}
+                <a class="download-link" href="{% url 'download_article_gallery_image' article.id gallery_image.id %}">Télécharger l’image {{ forloop.counter }}</a>
+            {% endfor %}
+        </div>
+    {% endif %}
 </article>
 
 <section id="comments" class="card comments-card">

@@ -26,9 +26,13 @@ urlpatterns = [
 
     # Publications
     path('article/create/', views.create_article, name='create_article'),
+    path('article/<uuid:article_id>/edit/', views.edit_article, name='edit_article'),
+    path('article/<uuid:article_id>/delete/', views.delete_article, name='delete_article'),
     path('article/<uuid:article_id>/', views.article_detail, name='article_detail'),
     # Affichage sécurisé de l'image d'une publication.
     path('article/<uuid:article_id>/image/', views.article_image, name='article_image'),
+    path('article/<uuid:article_id>/images/<uuid:image_id>/', views.article_gallery_image, name='article_gallery_image'),
+    path('article/<uuid:article_id>/images/<uuid:image_id>/download/', views.download_article_gallery_image, name='download_article_gallery_image'),
     path('article/<uuid:article_id>/comment/', views.add_comment, name='add_comment'),
     path('article/<uuid:article_id>/like/', views.toggle_like, name='toggle_like'),
     path('article/<uuid:article_id>/share/', views.share_article, name='share_article'),
@@ -51,6 +55,7 @@ urlpatterns = [
     # Profils et préférences
     path('profile/', views.my_profile, name='my_profile'),
     path('profile/<str:username>/', views.public_profile, name='public_profile'),
+    path('follow/<str:username>/toggle/', views.toggle_follow, name='toggle_follow'),
     path('theme/', views.change_theme, name='change_theme_legacy'),
 
     # Affichage contrôlé de la photo d'un profil.
@@ -93,6 +98,8 @@ urlpatterns = [
 
     # Notifications
     path('notifications/', views.notification_list, name='notifications'),
+    path('notifications/<uuid:notification_id>/open/', views.open_notification, name='open_notification'),
+    path('notifications/read-all/', views.mark_all_notifications_read, name='mark_all_notifications_read'),
 
     # Assistance et support
     path('support/send/', views.send_support_message, name='send_support_message'),

@@ -28,6 +28,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth import update_session_auth_hash, password_validation
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
@@ -41,8 +42,8 @@ from django.http import HttpResponseForbidden, FileResponse, Http404
 from django.core.paginator import Paginator
 
 from .models import (
-    Profile, Article, ArticleView, ArticleFeedback, ArticleEngagement, FeedPreference, Comment, Like, CommentLike, ConversationSetting,
-    Share, Friendship, ChatGroup, GroupMembership, GroupInvitation,
+    Profile, Article, ArticleImage, ArticleView, ArticleFeedback, ArticleEngagement, FeedPreference, Comment, Like, CommentLike, ConversationSetting,
+    Share, Friendship, Follow, ChatGroup, GroupMembership, GroupInvitation,
     Message, MessageRead, ConversationState, MessageHiddenForUser, Status, Notification,
     SupportMessage, ContentReport, ActivitySession, Hashtag, ArticleHashtag
 )
@@ -58,7 +59,9 @@ logger = logging.getLogger(__name__)
 # LIMITES DES FICHIERS PUBLIÉS
 # ==========================================================
 
-MAX_IMAGE_SIZE = 5 * 1024 * 1024       # 5 Mo
+MAX_IMAGE_TOTAL_SIZE = 8 * 1024 * 1024  # 8 Mo cumulés pour la galerie
+MAX_IMAGES_PER_ARTICLE = 4
+MAX_ARTICLE_TEXT_LENGTH = 2000
 MAX_VIDEO_SIZE = 50 * 1024 * 1024      # 50 Mo
 
 ALLOWED_IMAGE_FORMATS = {
@@ -72,6 +75,15 @@ ALLOWED_VIDEO_EXTENSIONS = {
     '.mp4',
     '.webm',
     '.mov',
+}
+
+# Limites spécifiques aux statuts éphémères.
+MAX_STATUS_TEXT_LENGTH = 200
+MAX_STATUS_IMAGE_SIZE = 2 * 1024 * 1024  # 2 Mo
+ALLOWED_STATUS_IMAGE_FORMATS = {
+    '.jpg': 'JPEG',
+    '.jpeg': 'JPEG',
+    '.png': 'PNG',
 }
 
 # ==========================================================
@@ -114,6 +126,40 @@ def user_is_suspended(user):
     # Vérifie si le profil de l'utilisateur est suspendu.
     profile, created = Profile.objects.get_or_create(user=user)
     return profile.is_suspended
+
+
+def article_is_visible_to_user(article, user):
+    """Une publication privée n'est visible que par son auteur."""
+    if article.visibility == 'public':
+        return True
+    return bool(user.is_authenticated and user.pk == article.author_id)
+
+
+def get_visible_article(request, article_id, queryset=None):
+    """Charge une publication publiée et vérifie son droit de visibilité."""
+    article_queryset = queryset if queryset is not None else Article.objects
+    article = get_object_or_404(
+        article_queryset,
+        id=article_id,
+        is_published=True,
+        is_blocked=False
+    )
+    if not article_is_visible_to_user(article, request.user):
+        # 404 évite de révéler l'existence d'une publication privée.
+        raise Http404("Publication introuvable.")
+    return article
+
+
+def safe_return_url(request, fallback='/'):
+    """N'accepte que les redirections vers l'hôte courant."""
+    candidate = request.POST.get('next', '') or request.META.get('HTTP_REFERER', '')
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure()
+    ):
+        return candidate
+    return fallback
 
 
 # ==========================================================
@@ -614,12 +660,7 @@ def build_personalized_feed(articles, user, now):
 @active_account_required
 @require_POST
 def track_article_engagement(request, article_id):
-    article = get_object_or_404(
-        Article,
-        pk=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
 
     event_type = request.POST.get('event_type', '').strip()
 
@@ -686,6 +727,9 @@ def track_article_engagement(request, article_id):
 def home_view(request):
 
     feed_mode = 'personalized'
+    feed_scope = request.GET.get('scope', 'all').strip().lower()
+    if feed_scope not in {'all', 'following'}:
+        feed_scope = 'all'
 
     if request.user.is_authenticated:
         preference, _ = FeedPreference.objects.get_or_create(
@@ -696,9 +740,13 @@ def home_view(request):
 
     articles = Article.objects.filter(
         is_published=True,
-        is_blocked=False
+        is_blocked=False,
+        visibility='public'
     ).select_related(
-        'author'
+        'author',
+        'author__profile'
+    ).prefetch_related(
+        'gallery_images'
     ).annotate(
         total_likes=Count('likes', distinct=True),
         total_comments=Count('comments', distinct=True),
@@ -714,12 +762,23 @@ def home_view(request):
                     article_id=OuterRef('pk'),
                     user_id=request.user.pk
                 )
+            ),
+            is_following_author=Exists(
+                Follow.objects.filter(
+                    follower_id=request.user.pk,
+                    followed_id=OuterRef('author_id')
+                )
             )
         )
 
+        if feed_scope == 'following':
+            followed_ids = Follow.objects.filter(
+                follower=request.user
+            ).values_list('followed_id', flat=True)
+            articles = articles.filter(author_id__in=followed_ids)
+
         # Statuts accessibles : propres statuts et ceux des amis acceptés.
         visible_user_ids = get_status_visible_user_ids(request.user)
-
         active_statuses = Status.objects.filter(
             user_id__in=visible_user_ids,
             expires_at__gt=timezone.now()
@@ -728,54 +787,76 @@ def home_view(request):
             'user__profile'
         ).order_by('-created_at')
 
-        # Dernier statut de l'utilisateur connecté.
-        own_status = active_statuses.filter(
-            user=request.user
-        ).first()
-
-        # Un seul avatar par contact : son dernier statut actif.
-        friend_statuses = active_statuses.exclude(
-            user=request.user
-        )
-
+        own_status = active_statuses.filter(user=request.user).first()
+        friend_statuses = active_statuses.exclude(user=request.user)
         statuses = []
         seen_users = set()
-
         for status in friend_statuses:
-
             if status.user_id not in seen_users:
-
                 statuses.append(status)
                 seen_users.add(status.user_id)
 
     else:
-
         articles = articles.annotate(
-            user_liked=Value(False, output_field=BooleanField())
+            user_liked=Value(False, output_field=BooleanField()),
+            is_following_author=Value(False, output_field=BooleanField())
         )
-
         statuses = []
         own_status = None
+        if feed_scope == 'following':
+            articles = articles.none()
 
-    
     now = timezone.now()
-
-    if request.user.is_authenticated and feed_mode == 'personalized':
-        articles = build_personalized_feed(
-            articles,
-            request.user,
-            now
-        )
+    if (
+        request.user.is_authenticated
+        and feed_scope == 'all'
+        and feed_mode == 'personalized'
+    ):
+        articles = build_personalized_feed(articles, request.user, now)
     else:
+        # Le fil Abonnements reste chronologique pour suivre les nouveautés.
         articles = articles.order_by('-created_at')
 
+    # Le fil est paginé à dix publications, quel que soit le mode de tri.
+    paginator = Paginator(articles, 10)
+    page_obj = paginator.get_page(request.GET.get('page'))
 
     return render(request, 'accounts/accueil.html', {
-        'articles': articles,
+        'articles': page_obj,
+        'page_obj': page_obj,
         'statuses': statuses,
         'own_status': own_status,
         'feed_mode': feed_mode,
+        'feed_scope': feed_scope,
     })
+
+
+@login_required
+@active_account_required
+@require_POST
+def toggle_follow(request, username):
+    """Abonne ou désabonne l'utilisateur connecté d'un autre compte."""
+    target = get_object_or_404(User, username=username, is_active=True)
+
+    if target.pk == request.user.pk:
+        return HttpResponseForbidden("Tu ne peux pas t'abonner à ton propre compte.")
+
+    relation = Follow.objects.filter(follower=request.user, followed=target).first()
+    if relation:
+        relation.delete()
+        messages.success(request, f"Tu ne suis plus {target.username}.")
+    else:
+        Follow.objects.create(follower=request.user, followed=target)
+        notify(
+            target,
+            request.user,
+            'follow',
+            f"{request.user.username} s'est abonné à ton profil."
+        )
+        messages.success(request, f"Tu suis maintenant {target.username}.")
+
+    fallback = reverse('public_profile', kwargs={'username': target.username})
+    return redirect(safe_return_url(request, fallback=fallback))
 
 
 @login_required
@@ -1083,6 +1164,175 @@ def extract_article_hashtags(article):
 
 
 
+def validate_article_media_uploads(images, video):
+    """Valide les médias envoyés pendant la modification d'une publication."""
+    if images and video:
+        return "Choisis jusqu'à quatre images ou une vidéo, pas les deux."
+    if len(images) > MAX_IMAGES_PER_ARTICLE:
+        return "Tu peux ajouter quatre images au maximum."
+    if images and sum(image.size for image in images) > MAX_IMAGE_TOTAL_SIZE:
+        return "La taille cumulée des images ne doit pas dépasser 8 Mo."
+
+    for image in images:
+        extension = ('.' + image.name.rsplit('.', 1)[-1].lower()) if '.' in image.name else ''
+        expected_format = ALLOWED_IMAGE_FORMATS.get(extension)
+        if not expected_format:
+            return "Format d'image non autorisé. Utilise JPG, JPEG, PNG ou WebP."
+        try:
+            image.seek(0)
+            with PILImage.open(image) as opened_image:
+                if opened_image.format != expected_format:
+                    return "Le contenu d'un fichier ne correspond pas à son extension."
+                if opened_image.width * opened_image.height > 40_000_000:
+                    return "Les dimensions d'une image sont trop importantes."
+                opened_image.verify()
+        except (UnidentifiedImageError, OSError, ValueError, SyntaxError, PILImage.DecompressionBombError):
+            return "Un fichier image est invalide ou endommagé."
+        finally:
+            image.seek(0)
+
+    if video:
+        extension = ('.' + video.name.rsplit('.', 1)[-1].lower()) if '.' in video.name else ''
+        if video.size > MAX_VIDEO_SIZE:
+            return "La vidéo ne doit pas dépasser 50 Mo."
+        if extension not in ALLOWED_VIDEO_EXTENSIONS:
+            return "Format vidéo non autorisé. Utilise MP4, WebM ou MOV."
+        video.seek(0)
+        header = video.read(12)
+        video.seek(0)
+        if extension == '.webm':
+            valid_signature = header.startswith(b'\x1A\x45\xDF\xA3')
+        else:
+            valid_signature = len(header) >= 12 and header[4:8] == b'ftyp'
+        if not valid_signature:
+            return "Le fichier vidéo semble invalide ou ne correspond pas à son extension."
+    return None
+
+
+def queue_article_media_cleanup(article):
+    """Retire les références en base et renvoie les fichiers à supprimer après commit."""
+    files_to_delete = []
+    for field_file in (article.image, article.video):
+        if field_file and field_file.name:
+            files_to_delete.append((field_file.storage, field_file.name))
+    for gallery_image in article.gallery_images.all():
+        if gallery_image.image and gallery_image.image.name:
+            files_to_delete.append((gallery_image.image.storage, gallery_image.image.name))
+    return files_to_delete
+
+
+def delete_stored_files(files_to_delete):
+    for storage, name in files_to_delete:
+        try:
+            storage.delete(name)
+        except Exception:
+            logger.exception("Impossible de supprimer un ancien média : %s", name)
+
+
+# ==========================================================
+# MODIFIER UNE PUBLICATION — SEUL SON AUTEUR EST AUTORISÉ
+# ==========================================================
+
+@login_required
+@active_account_required
+def edit_article(request, article_id):
+    article = get_object_or_404(
+        Article.objects.prefetch_related('gallery_images'),
+        id=article_id,
+        author=request.user,
+        is_blocked=False
+    )
+
+    if request.method == 'POST':
+        title = request.POST.get('title', '').strip()
+        content = request.POST.get('content', '').strip()
+        visibility = request.POST.get('visibility', article.visibility).strip()
+        allow_download = request.POST.get('allow_download') == 'on'
+        allow_repost = request.POST.get('allow_repost') == 'on'
+        images = request.FILES.getlist('image')
+        video = request.FILES.get('video')
+        remove_media = request.POST.get('remove_media') == 'on'
+
+        validation_error = None
+        if len(title) > 200:
+            validation_error = "Le titre ne peut pas dépasser 200 caractères."
+        elif len(content) > MAX_ARTICLE_TEXT_LENGTH:
+            validation_error = "Le texte ne peut pas dépasser 2 000 caractères."
+        elif visibility not in {'public', 'private'}:
+            validation_error = "Choisis une visibilité valide."
+        else:
+            validation_error = validate_article_media_uploads(images, video)
+
+        has_existing_media = bool(
+            article.image or article.video or article.gallery_images.exists()
+        )
+        will_have_media = bool(images or video) or (has_existing_media and not remove_media)
+        if not validation_error and not title and not content and not will_have_media:
+            validation_error = "Une publication ne peut pas être entièrement vide."
+
+        if validation_error:
+            messages.error(request, validation_error)
+        else:
+            old_files = []
+            with transaction.atomic():
+                article.title = title or 'Publication'
+                article.content = content
+                article.visibility = visibility
+                article.allow_download = allow_download
+                article.allow_repost = allow_repost
+
+                # Un nouveau média remplace l'ancien. Sans nouveau fichier,
+                # les médias existants sont conservés sauf demande explicite.
+                if images or video or remove_media:
+                    old_files = queue_article_media_cleanup(article)
+                    article.image = None
+                    article.video = video if video else None
+                    article.gallery_images.all().delete()
+
+                    if images:
+                        article.video = None
+                        for position, uploaded_image in enumerate(images):
+                            ArticleImage.objects.create(
+                                article=article,
+                                image=uploaded_image,
+                                position=position
+                            )
+                    article.save()
+                else:
+                    article.save()
+
+                extract_article_hashtags(article)
+                if old_files:
+                    transaction.on_commit(lambda files=old_files: delete_stored_files(files))
+
+            messages.success(request, "Ta publication a été modifiée.")
+            return redirect('article_detail', article_id=article.id)
+
+    return render(request, 'accounts/create_article.html', {'article': article})
+
+
+# ==========================================================
+# SUPPRIMER UNE PUBLICATION — SEUL SON AUTEUR EST AUTORISÉ
+# ==========================================================
+
+@login_required
+@active_account_required
+@require_POST
+def delete_article(request, article_id):
+    article = get_object_or_404(
+        Article.objects.prefetch_related('gallery_images'),
+        id=article_id,
+        author=request.user
+    )
+    old_files = queue_article_media_cleanup(article)
+    with transaction.atomic():
+        article.delete()
+        transaction.on_commit(lambda files=old_files: delete_stored_files(files))
+
+    messages.success(request, "Ta publication a été supprimée.")
+    return redirect('accueil')
+
+
 # ==========================================================
 # PUBLICATION D'UN ARTICLE, D'UNE PHOTO OU D'UNE VIDÉO
 # ==========================================================
@@ -1097,63 +1347,70 @@ def create_article(request):
 
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
-        image = request.FILES.get('image')
+        images = request.FILES.getlist('image')
         video = request.FILES.get('video')
 
         allow_download = request.POST.get('allow_download') == 'on'
+        allow_repost = request.POST.get('allow_repost') == 'on'
+        visibility = request.POST.get('visibility', 'public').strip()
 
         validation_error = None
+        if visibility not in {'public', 'private'}:
+            validation_error = "Choisis une visibilité valide."
 
-        # Vérifie que la publication contient quelque chose.
-        if not title and not content and not image and not video:
+        # Le titre et le texte ont des limites contrôlées côté serveur.
+        if len(title) > 200:
+            validation_error = "Le titre ne peut pas dépasser 200 caractères."
+        elif len(content) > MAX_ARTICLE_TEXT_LENGTH:
+            validation_error = "Le texte ne peut pas dépasser 2 000 caractères."
+
+        # Une publication entièrement vide est refusée.
+        elif not title and not content and not images and not video:
             validation_error = "Votre publication est vide."
 
-        # Une publication ne peut pas contenir simultanément une image et une vidéo.
-        elif image and video:
-            validation_error = "Choisissez une image ou une vidéo."
+        # Les images et la vidéo restent deux modes de média distincts.
+        elif images and video:
+            validation_error = "Choisissez jusqu'à quatre images ou une vidéo, pas les deux."
+
+        elif len(images) > MAX_IMAGES_PER_ARTICLE:
+            validation_error = "Vous pouvez ajouter quatre images au maximum."
+
+        elif images and sum(image.size for image in images) > MAX_IMAGE_TOTAL_SIZE:
+            validation_error = "La taille cumulée des images ne doit pas dépasser 8 Mo."
 
         # ==================================================
-        # CONTRÔLE DE L'IMAGE
+        # CONTRÔLE DE CHAQUE IMAGE
         # ==================================================
 
-        if image and not validation_error:
+        if images and not validation_error:
 
-            extension = (
-                '.' + image.name.rsplit('.', 1)[-1].lower()
-                if '.' in image.name else ''
-            )
-
-            expected_format = ALLOWED_IMAGE_FORMATS.get(extension)
-
-            if image.size > MAX_IMAGE_SIZE:
-                validation_error = "L'image ne doit pas dépasser 5 Mo."
-
-            elif not expected_format:
-                validation_error = (
-                    "Format d'image non autorisé. "
-                    "Utilisez JPG, JPEG, PNG ou WebP."
+            for image in images:
+                extension = (
+                    '.' + image.name.rsplit('.', 1)[-1].lower()
+                    if '.' in image.name else ''
                 )
 
-            else:
+                expected_format = ALLOWED_IMAGE_FORMATS.get(extension)
+
+                if not expected_format:
+                    validation_error = (
+                        "Format d'image non autorisé. "
+                        "Utilisez JPG, JPEG, PNG ou WebP."
+                    )
+                    break
+
                 try:
                     image.seek(0)
 
                     with PILImage.open(image) as opened_image:
-
-                        # Vérifie le véritable format du fichier.
                         if opened_image.format != expected_format:
                             validation_error = (
-                                "Le contenu du fichier ne correspond pas "
-                                "à son extension."
+                                "Le contenu d'un fichier ne correspond pas à son extension."
                             )
-
-                        # Limite également les dimensions pour éviter
-                        # les images anormalement grandes.
                         elif opened_image.width * opened_image.height > 40_000_000:
                             validation_error = (
-                                "Les dimensions de cette image sont trop importantes."
+                                "Les dimensions d'une image sont trop importantes."
                             )
-
                         else:
                             opened_image.verify()
 
@@ -1164,13 +1421,16 @@ def create_article(request):
                     SyntaxError,
                     PILImage.DecompressionBombError
                 ):
-                    validation_error = "Le fichier image est invalide ou endommagé."
+                    validation_error = "Un fichier image est invalide ou endommagé."
 
                 finally:
                     image.seek(0)
 
+                if validation_error:
+                    break
+
         # ==================================================
-        # CONTRÔLE DE LA VIDÉO
+        # CONTRÔLE DE LA VIDÉO (FONCTIONNALITÉ CONSERVÉE)
         # ==================================================
 
         if video and not validation_error:
@@ -1185,12 +1445,10 @@ def create_article(request):
 
             elif extension not in ALLOWED_VIDEO_EXTENSIONS:
                 validation_error = (
-                    "Format vidéo non autorisé. "
-                    "Utilisez MP4, WebM ou MOV."
+                    "Format vidéo non autorisé. Utilisez MP4, WebM ou MOV."
                 )
 
             else:
-                # Vérification de la signature du conteneur vidéo.
                 video.seek(0)
                 header = video.read(12)
                 video.seek(0)
@@ -1198,7 +1456,6 @@ def create_article(request):
                 if extension == '.webm':
                     valid_signature = header.startswith(b'\x1A\x45\xDF\xA3')
                 else:
-                    # MP4 et MOV modernes utilisent le conteneur ISO BMFF.
                     valid_signature = (
                         len(header) >= 12
                         and header[4:8] == b'ftyp'
@@ -1206,44 +1463,43 @@ def create_article(request):
 
                 if not valid_signature:
                     validation_error = (
-                        "Le fichier vidéo semble invalide "
-                        "ou ne correspond pas à son extension."
+                        "Le fichier vidéo semble invalide ou ne correspond pas à son extension."
                     )
 
         # ==================================================
-        # ENREGISTREMENT DE LA PUBLICATION
+        # ENREGISTREMENT DE LA PUBLICATION ET DE SA GALERIE
         # ==================================================
 
         if validation_error:
-
             messages.error(request, validation_error)
 
         else:
-
             with transaction.atomic():
-
                 article = Article.objects.create(
                     author=request.user,
                     title=title or "Publication",
                     content=content,
-                    image=image,
+                    image=None,
                     video=video,
                     allow_download=allow_download,
+                    allow_repost=allow_repost,
+                    visibility=visibility,
                     is_published=True
                 )
 
-                # Détecte et associe automatiquement les hashtags.
+                for position, uploaded_image in enumerate(images):
+                    ArticleImage.objects.create(
+                        article=article,
+                        image=uploaded_image,
+                        position=position
+                    )
+
                 extract_article_hashtags(article)
 
-            messages.success(
-                request,
-                "Publication créée avec succès."
-            )
-
+            messages.success(request, "Publication créée avec succès.")
             return redirect('accueil')
 
-    return render(request, 'accounts/create_article.html')
-
+    return render(request, 'accounts/create_article.html', {'article': None})
 
 # ==========================================================
 # DÉTAIL D'UNE PUBLICATION
@@ -1252,11 +1508,10 @@ def create_article(request):
 def article_detail(request, article_id):
 
     # Récupération d'une publication accessible au public.
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
+    article = get_visible_article(
+        request,
+        article_id,
+        queryset=Article.objects.prefetch_related('gallery_images')
     )
 
     # Une consultation n'est enregistrée qu'à l'ouverture de la page.
@@ -1348,12 +1603,7 @@ def comment_list_json(request, article, focus_comment_id=None):
 def load_article_comments(request, article_id):
 
     # Récupération d'une publication accessible au public.
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
 
     # Les visiteurs peuvent consulter les commentaires.
     # Seuls les utilisateurs connectés peuvent interagir.
@@ -1368,12 +1618,7 @@ def load_article_comments(request, article_id):
 def add_comment(request, article_id):
 
     # Récupération de la publication.
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
 
     # Vérification de la suspension.
     if user_is_suspended(request.user):
@@ -1429,6 +1674,8 @@ def reply_comment(request, comment_id):
         article__is_published=True,
         article__is_blocked=False
     )
+    if not article_is_visible_to_user(parent.article, request.user):
+        raise Http404("Commentaire introuvable.")
 
     # Récupération du texte.
     content = request.POST.get('content', '').strip()
@@ -1472,12 +1719,7 @@ def reply_comment(request, comment_id):
 @require_POST
 def toggle_like(request, article_id):
 
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
 
     like = Like.objects.filter(
         article=article,
@@ -1537,7 +1779,14 @@ def toggle_like(request, article_id):
 @require_POST
 def toggle_comment_like(request, comment_id):
 
-    comment = get_object_or_404(Comment, id=comment_id)
+    comment = get_object_or_404(
+        Comment.objects.select_related('article'),
+        id=comment_id,
+        article__is_published=True,
+        article__is_blocked=False
+    )
+    if not article_is_visible_to_user(comment.article, request.user):
+        raise Http404("Commentaire introuvable.")
 
     like = CommentLike.objects.filter(
         comment=comment,
@@ -1578,14 +1827,17 @@ def toggle_comment_like(request, comment_id):
 @require_POST
 def share_article(request, article_id):
 
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
 
-    # Enregistre le partage.
+    # Une publication « Moi uniquement » ne peut jamais être repartagée.
+    if article.visibility != 'public':
+        return HttpResponseForbidden("Cette publication est réservée à son auteur.")
+
+    # Refuse le partage si l'auteur ne l'a pas autorisé.
+    if not article.allow_repost:
+        return HttpResponseForbidden("L'auteur n'autorise pas le repartage de cette publication.")
+
+    # Enregistre le partage autorisé.
     Share.objects.get_or_create(
         article=article,
         user=request.user
@@ -1653,12 +1905,7 @@ def serve_protected_file(file_field, as_attachment=False):
 
 def article_image(request, article_id):
 
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
 
     # Vérifie que la publication possède une image.
     if not article.image:
@@ -1669,6 +1916,22 @@ def article_image(request, article_id):
         as_attachment=False
     )
 
+def article_gallery_image(request, article_id, image_id):
+
+    article = get_visible_article(request, article_id)
+
+    gallery_image = get_object_or_404(
+        ArticleImage,
+        id=image_id,
+        article=article
+    )
+
+    return serve_protected_file(
+        gallery_image.image,
+        as_attachment=False
+    )
+
+
 # ==========================================================
 # LECTURE VIDÉO PROTÉGÉE AVEC HTTP RANGE
 # ==========================================================
@@ -1677,12 +1940,7 @@ def article_video(request, article_id):
     if request.method not in ('GET', 'HEAD'):
         return HttpResponse(status=405)
 
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
 
     if not article.video:
         raise Http404("Aucune vidéo disponible.")
@@ -1789,6 +2047,30 @@ def article_video(request, article_id):
 
     return response
 
+def download_article_gallery_image(request, article_id, image_id):
+
+    article = get_visible_article(request, article_id)
+
+    is_owner = (
+        request.user.is_authenticated
+        and request.user.pk == article.author_id
+    )
+
+    if not article.allow_download and not is_owner:
+        return HttpResponseForbidden("Téléchargement interdit par l'auteur.")
+
+    gallery_image = get_object_or_404(
+        ArticleImage,
+        id=image_id,
+        article=article
+    )
+
+    return serve_protected_file(
+        gallery_image.image,
+        as_attachment=True
+    )
+
+
 # ==========================================================
 # TÉLÉCHARGER L'IMAGE OU LA VIDÉO D'UNE PUBLICATION
 # ==========================================================
@@ -1799,12 +2081,7 @@ def article_video(request, article_id):
 
 def download_article_media(request, article_id):
 
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
 
     # Détermine si la personne qui demande le fichier est l'auteur.
     is_owner = (
@@ -1989,30 +2266,75 @@ def my_profile(request):
 
     if request.method == 'POST':
 
-        # Récupération de l'autorisation de téléchargement.
+        # Récupération et nettoyage des informations du profil.
+        bio = request.POST.get('bio', '').strip()
+        city = request.POST.get('city', '').strip()
+        job = request.POST.get('job', '').strip()
+        interests = request.POST.get('interests', '').strip()
+        external_link = request.POST.get('external_link', '').strip()
+
+        # Vérification des limites avant tout enregistrement.
+        field_limits = {
+            'la biographie': (bio, 500),
+            'la ville': (city, 200),
+            'la profession': (job, 200),
+            'les centres d’intérêt': (interests, 200),
+            'le lien externe': (external_link, 200),
+        }
+
+        for field_label, (field_value, max_length) in field_limits.items():
+            if len(field_value) > max_length:
+                messages.error(
+                    request,
+                    f'Le champ {field_label} ne doit pas dépasser {max_length} caractères.'
+                )
+                return redirect('my_profile')
+
+        # Un lien externe doit être une adresse HTTP ou HTTPS valide.
+        if external_link:
+            try:
+                URLValidator(schemes=['http', 'https'])(external_link)
+            except ValidationError:
+                messages.error(
+                    request,
+                    'Le lien externe doit être une URL valide commençant par http:// ou https://.'
+                )
+                return redirect('my_profile')
+
+        photo = request.FILES.get('photo')
+
+        # Paramètres de confidentialité et de téléchargement.
         allow_photo_download = (
             request.POST.get('allow_photo_download') == 'on'
         )
-
-        # Récupération des champs du profil.
-        bio = request.POST.get('bio', '').strip()
-        photo = request.FILES.get('photo')
         is_public = request.POST.get('is_public') == 'on'
 
+        # Enregistrement des informations personnelles.
         profile.bio = bio
-        profile.is_public = is_public
+        profile.city = city
+        profile.job = job
+        profile.interests = interests
+        profile.external_link = external_link
 
-	# Enregistrement du choix de téléchargement de la photo.
+        # Chaque information possède son propre réglage de visibilité.
+        profile.show_bio = request.POST.get('show_bio') == 'on'
+        profile.show_city = request.POST.get('show_city') == 'on'
+        profile.show_job = request.POST.get('show_job') == 'on'
+        profile.show_interests = request.POST.get('show_interests') == 'on'
+        profile.show_external_link = (
+            request.POST.get('show_external_link') == 'on'
+        )
+
+        profile.is_public = is_public
         profile.allow_photo_download = allow_photo_download
 
-        # Modification de la photo uniquement si un fichier est envoyé.
+        # La photo existante est conservée si aucun nouveau fichier n'est envoyé.
         if photo:
             profile.photo = photo
 
         profile.save()
 
-        messages.success(request, "Profil mis à jour.")
-
+        messages.success(request, 'Profil mis à jour.')
         return redirect('my_profile')
 
     return render(request, 'accounts/profile.html', {
@@ -2109,23 +2431,133 @@ def public_profile(request, username):
         author=profile_user,
         is_published=True,
         is_blocked=False
-    ).order_by('-created_at')
+    )
+    if not request.user.is_authenticated or request.user.pk != profile_user.pk:
+        articles = articles.filter(visibility='public')
+    articles = articles.prefetch_related('gallery_images').order_by('-created_at')
 
-    # Récupère les commentaires publiés par cet utilisateur.
+    # Les commentaires liés à une publication privée restent invisibles
+    # aux visiteurs du profil, même si celui-ci est public.
     comments = Comment.objects.filter(
         user=profile_user,
         article__is_published=True,
         article__is_blocked=False
+    ).filter(
+        Q(article__visibility='public') | Q(article__author=profile_user)
     ).select_related(
         'article'
     ).order_by('-created_at')[:20]
+
+    is_following = False
+    if request.user.is_authenticated and request.user.pk != profile_user.pk:
+        is_following = Follow.objects.filter(
+            follower=request.user,
+            followed=profile_user
+        ).exists()
 
     return render(request, 'accounts/public_profile.html', {
         'profile_user': profile_user,
         'profile': profile,
         'articles': articles,
-        'comments': comments
+        'comments': comments,
+        'is_following': is_following,
+        'followers_count': Follow.objects.filter(followed=profile_user).count(),
+        'following_count': Follow.objects.filter(follower=profile_user).count(),
     })
+
+
+# ==========================================================
+# VALIDATION DU MÉDIA D'UN STATUT
+# ==========================================================
+
+def validate_status_media(media):
+    """Valide le vrai format du fichier avant son enregistrement."""
+
+    extension = (
+        '.' + media.name.rsplit('.', 1)[-1].lower()
+        if '.' in media.name else ''
+    )
+
+    # ------------------------------------------------------
+    # PHOTOS : JPG, JPEG et PNG — maximum 2 Mo
+    # ------------------------------------------------------
+
+    if extension in ALLOWED_STATUS_IMAGE_FORMATS:
+
+        if media.size > MAX_STATUS_IMAGE_SIZE:
+            return "La photo du statut ne doit pas dépasser 2 Mo."
+
+        expected_format = ALLOWED_STATUS_IMAGE_FORMATS[extension]
+        validation_error = None
+
+        try:
+            media.seek(0)
+
+            with PILImage.open(media) as opened_image:
+
+                if opened_image.format != expected_format:
+                    validation_error = (
+                        "Le contenu de l'image ne correspond pas "
+                        "à son extension."
+                    )
+
+                elif opened_image.width * opened_image.height > 40_000_000:
+                    validation_error = (
+                        "Les dimensions de cette image sont trop importantes."
+                    )
+
+                else:
+                    opened_image.verify()
+
+        except (
+            UnidentifiedImageError,
+            OSError,
+            ValueError,
+            SyntaxError,
+            PILImage.DecompressionBombError
+        ):
+            validation_error = (
+                "Le fichier image est invalide ou endommagé."
+            )
+
+        finally:
+            media.seek(0)
+
+        return validation_error
+
+    # ------------------------------------------------------
+    # VIDÉOS : MP4, WEBM et MOV — maximum 50 Mo
+    # ------------------------------------------------------
+
+    if extension in ALLOWED_VIDEO_EXTENSIONS:
+
+        if media.size > MAX_VIDEO_SIZE:
+            return "La vidéo du statut ne doit pas dépasser 50 Mo."
+
+        media.seek(0)
+        header = media.read(12)
+        media.seek(0)
+
+        if extension == '.webm':
+            valid_signature = header.startswith(b'\x1A\x45\xDF\xA3')
+        else:
+            valid_signature = (
+                len(header) >= 12
+                and header[4:8] == b'ftyp'
+            )
+
+        if not valid_signature:
+            return (
+                "Le fichier vidéo semble invalide ou ne correspond "
+                "pas à son extension."
+            )
+
+        return None
+
+    return (
+        "Format non autorisé. Utilise une image JPG, JPEG ou PNG, "
+        "ou une vidéo MP4, WebM ou MOV."
+    )
 
 
 # ==========================================================
@@ -2141,13 +2573,15 @@ def create_status(request):
         text = request.POST.get('text', '').strip()
         media = request.FILES.get('media')
 
-        if len(text) > 500:
+        # Limite du texte : 200 caractères.
+        if len(text) > MAX_STATUS_TEXT_LENGTH:
             messages.error(
                 request,
-                "Ton statut ne peut pas dépasser 500 caractères."
+                "Ton statut ne peut pas dépasser 200 caractères."
             )
             return redirect('create_status')
 
+        # Il faut au moins un texte ou un média.
         if not text and not media:
             messages.error(
                 request,
@@ -2155,20 +2589,12 @@ def create_status(request):
             )
             return redirect('create_status')
 
-        # Vérification du type de fichier.
+        # Vérifie réellement le contenu du fichier.
         if media:
+            validation_error = validate_status_media(media)
 
-            media_type = (
-                getattr(media, 'content_type', '')
-                or mimetypes.guess_type(media.name)[0]
-                or ''
-            )
-
-            if not media_type.startswith(('image/', 'video/')):
-                messages.error(
-                    request,
-                    "Seules les photos et les vidéos sont autorisées."
-                )
+            if validation_error:
+                messages.error(request, validation_error)
                 return redirect('create_status')
 
         Status.objects.create(
@@ -2280,6 +2706,7 @@ def status_media(request, status_id):
 # ==========================================================
 
 @login_required
+@active_account_required
 @require_POST
 def delete_status(request, status_id):
 
@@ -2289,8 +2716,14 @@ def delete_status(request, status_id):
         user=request.user
     )
 
+    # Supprime le fichier du stockage avant l'enregistrement en base.
+    # Si la suppression du média échoue, le statut reste en base.
+    if status.media:
+        status.media.delete(save=False)
+
     status.delete()
 
+    messages.success(request, "Ton statut a été supprimé.")
     return redirect('status_list')
 
 
@@ -3255,19 +3688,128 @@ def notification_list(request):
 
     track_activity(request.user)
 
-    notifications = request.user.notifications.select_related(
+    notifications_queryset = request.user.notifications.select_related(
         'actor',
         'article',
-        'comment',
+        'comment__article',
         'group_invitation__group'
+    ).order_by('-created_at')
+
+    # Pagination : 20 notifications par page.
+    paginator = Paginator(notifications_queryset, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    # L'ouverture du centre ne marque aucune notification comme lue.
+    return render(request, 'accounts/notifications.html', {
+        'notifications': page_obj.object_list,
+        'page_obj': page_obj,
+    })
+
+
+# ==========================================================
+# OUVRIR UNE NOTIFICATION ET LA MARQUER COMME LUE
+# ==========================================================
+
+@login_required
+@require_POST
+def open_notification(request, notification_id):
+
+    notification = get_object_or_404(
+        Notification.objects.select_related(
+            'actor',
+            'article',
+            'comment__article',
+            'group_invitation__group'
+        ),
+        id=notification_id,
+        recipient=request.user
     )
 
-    # Marque les notifications comme lues à leur consultation.
-    notifications.filter(is_read=False).update(is_read=True)
+    # Seule la notification sélectionnée passe à l'état lu.
+    if not notification.is_read:
+        notification.is_read = True
+        notification.save(update_fields=['is_read'])
 
-    return render(request, 'accounts/notifications.html', {
-        'notifications': notifications
-    })
+    # Conserve la page de pagination courante pour les notifications
+    # qui restent dans le centre (notamment les invitations de groupe).
+    page_number = request.POST.get('page', '1')
+    if not page_number.isdigit() or int(page_number) < 1:
+        page_number = '1'
+    notifications_url = reverse('notifications')
+    if page_number != '1':
+        notifications_url = f"{notifications_url}?page={page_number}"
+    notification_anchor_url = (
+        f"{notifications_url}#notification-{notification.id}"
+    )
+
+    # Les invitations restent accessibles dans le centre afin
+    # de permettre l'acceptation ou le refus depuis leur carte.
+    if notification.group_invitation_id:
+        return redirect(notification_anchor_url)
+
+    # Un clic sur un commentaire ouvre sa publication au bon endroit.
+    if notification.comment_id:
+        article = get_visible_article(
+            request,
+            notification.comment.article_id
+        )
+        article_url = reverse(
+            'article_detail',
+            kwargs={'article_id': article.id}
+        )
+        return redirect(f"{article_url}#comment-{notification.comment_id}")
+
+    # Les événements liés à une publication respectent sa visibilité.
+    if notification.article_id:
+        article = get_visible_article(request, notification.article_id)
+        return redirect(
+            'article_detail',
+            article_id=article.id
+        )
+
+    # Les demandes d'amitié sont traitées dans l'espace Amis.
+    if notification.notification_type == 'friend_request':
+        return redirect('friends')
+
+    # Une notification de message ouvre la conversation avec l'expéditeur.
+    if notification.notification_type == 'message' and notification.actor_id:
+        return redirect(
+            'private_conversation',
+            username=notification.actor.username
+        )
+
+    # Les abonnements et acceptations d'amitié renvoient au profil concerné.
+    if (
+        notification.notification_type in {'follow', 'friend_accepted'}
+        and notification.actor_id
+    ):
+        return redirect(
+            'public_profile',
+            username=notification.actor.username
+        )
+
+    # Repli pour les notifications administratives ou générales.
+    return redirect(notification_anchor_url)
+
+
+# ==========================================================
+# MARQUER TOUTES LES NOTIFICATIONS COMME LUES
+# ==========================================================
+
+@login_required
+@require_POST
+def mark_all_notifications_read(request):
+
+    request.user.notifications.filter(
+        is_read=False
+    ).update(is_read=True)
+
+    messages.success(
+        request,
+        "Toutes tes notifications ont été marquées comme lues."
+    )
+
+    return redirect('notifications')
 
 
 # ==========================================================
@@ -3334,7 +3876,9 @@ def admin_dashboard(request):
     total_messages = Message.objects.count()
 
     # Toutes les publications de la communauté.
-    articles = Article.objects.select_related(
+    articles = Article.objects.filter(
+        visibility='public'
+    ).select_related(
         'author'
     ).order_by('-created_at')
 
@@ -3368,14 +3912,20 @@ def admin_dashboard(request):
     ).order_by('-received_likes')[:10]
 
     # Publications les plus populaires.
-    top_articles = Article.objects.annotate(
+    top_articles = Article.objects.filter(
+        visibility='public'
+    ).annotate(
         total_likes=Count('likes', distinct=True)
     ).order_by('-total_likes')[:10]
 
-    # Derniers signalements.
+    # Derniers signalements concernant uniquement des contenus publics.
     reports = ContentReport.objects.filter(
         is_resolved=False
-    ).select_related('reporter').order_by('-created_at')[:20]
+    ).filter(
+        Q(article__isnull=True) | Q(article__visibility='public')
+    ).filter(
+        Q(comment__isnull=True) | Q(comment__article__visibility='public')
+    ).select_related('reporter', 'article', 'comment').order_by('-created_at')[:20]
 
     # Derniers messages envoyés au support.
     support_messages = SupportMessage.objects.filter(
@@ -3408,7 +3958,7 @@ def admin_dashboard(request):
 @require_POST
 def admin_block_article(request, article_id):
 
-    article = get_object_or_404(Article, id=article_id)
+    article = get_object_or_404(Article, id=article_id, visibility='public')
 
     article.is_blocked = True
     article.block_reason = request.POST.get(
@@ -3552,7 +4102,11 @@ def admin_reply_support(request, user_id):
 @user_passes_test(user_is_admin, login_url='admin_login')
 def admin_reports(request):
 
-    reports = ContentReport.objects.select_related(
+    reports = ContentReport.objects.filter(
+        Q(article__isnull=True) | Q(article__visibility='public')
+    ).filter(
+        Q(comment__isnull=True) | Q(comment__article__visibility='public')
+    ).select_related(
         'reporter', 'article', 'comment'
     ).order_by('-created_at')
 
@@ -3571,7 +4125,11 @@ def admin_reports(request):
 def admin_resolve_report(request, report_id):
 
     report = get_object_or_404(
-        ContentReport,
+        ContentReport.objects.filter(
+            Q(article__isnull=True) | Q(article__visibility='public')
+        ).filter(
+            Q(comment__isnull=True) | Q(comment__article__visibility='public')
+        ),
         id=report_id
     )
 
@@ -3592,12 +4150,9 @@ def admin_resolve_report(request, report_id):
 def report_article(request, article_id):
 
     # Récupère uniquement un article publié et non bloqué.
-    article = get_object_or_404(
-        Article,
-        id=article_id,
-        is_published=True,
-        is_blocked=False
-    )
+    article = get_visible_article(request, article_id)
+    if article.visibility != 'public':
+        return HttpResponseForbidden("Une publication privée ne peut pas être signalée par d'autres utilisateurs.")
 
     # Récupère et nettoie le motif du signalement.
     reason = request.POST.get('reason', '').strip()
@@ -3685,7 +4240,9 @@ def admin_articles(request):
     status_filter = request.GET.get('etat', 'all')
 
     # Récupération des publications avec leurs statistiques.
-    articles = Article.objects.select_related(
+    articles = Article.objects.filter(
+        visibility='public'
+    ).select_related(
         'author'
     ).annotate(
         total_likes=Count('likes', distinct=True),
@@ -3802,9 +4359,12 @@ def hashtag_detail(request, hashtag_name):
     articles = Article.objects.filter(
         article_hashtags__hashtag=hashtag,
         is_published=True,
-        is_blocked=False
+        is_blocked=False,
+        visibility='public'
     ).select_related(
         'author'
+    ).prefetch_related(
+        'gallery_images'
     ).annotate(
         total_likes=Count('likes', distinct=True),
         total_comments=Count('comments', distinct=True),

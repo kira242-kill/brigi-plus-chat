@@ -65,7 +65,7 @@
             <textarea
                 id="status-text"
                 name="text"
-                maxlength="500"
+                maxlength="200"
                 rows="5"
                 placeholder="Écris quelque chose à tes amis..."
             ></textarea>
@@ -81,10 +81,12 @@
                     type="file"
                     name="media"
                     id="status-media"
-                    accept="image/*,video/*"
+                    accept=".jpg,.jpeg,.png,.mp4,.webm,.mov"
                 >
 
                 <small>
+                    Images JPG, JPEG ou PNG : 2 Mo maximum.
+                    Vidéos MP4, WebM ou MOV : 50 Mo maximum.
                     Tu peux publier uniquement du texte,
                     un média ou les deux.
                 </small>

@@ -55,7 +55,11 @@
                     if (other) other.value = '';
                 }
                 if (label) {
-                    label.textContent = `Fichier sélectionné : ${input.files[0].name}`;
+                    if (input.name === 'image' && input.files.length > 1) {
+                        label.textContent = `${input.files.length} images sélectionnées`;
+                    } else {
+                        label.textContent = `Fichier sélectionné : ${input.files[0].name}`;
+                    }
                     label.hidden = false;
                 }
             } else if (label) {
@@ -499,3 +503,42 @@ document.addEventListener('submit', async (event) => {
     }
 
 });
+
+// ==========================================================
+// GALERIE DES PUBLICATIONS — AGRANDISSEMENT DES IMAGES
+// ==========================================================
+
+document.addEventListener('click', (event) => {
+    const closeButton = event.target.closest('[data-lightbox-close]');
+    const dialog = document.getElementById('brigi-image-lightbox');
+
+    if (closeButton && dialog) {
+        dialog.close();
+        return;
+    }
+
+    const trigger = event.target.closest('[data-lightbox-src]');
+    if (!trigger || !dialog) return;
+
+    const image = dialog.querySelector('[data-lightbox-image]');
+    if (!image) return;
+
+    event.preventDefault();
+    image.src = trigger.dataset.lightboxSrc;
+    image.alt = trigger.dataset.lightboxAlt || 'Image agrandie';
+
+    if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+    } else {
+        window.open(image.src, '_blank', 'noopener');
+    }
+});
+
+const brigiImageLightbox = document.getElementById('brigi-image-lightbox');
+if (brigiImageLightbox) {
+    brigiImageLightbox.addEventListener('click', (event) => {
+        if (event.target === brigiImageLightbox) {
+            brigiImageLightbox.close();
+        }
+    });
+}

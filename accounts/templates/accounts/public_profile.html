@@ -1,188 +1,136 @@
-
 {% extends 'accounts/base.html' %}
 
 {% block title %}Profil de {{ profile_user.username }} | Brigi + Chat{% endblock %}
 
 {% block content %}
-
 <div class="page-title">
     <h1>Profil de {{ profile_user.username }}</h1>
     <p>Découvre son espace sur Brigi + Chat.</p>
 </div>
 
-
 <section class="card profile-summary">
-
     <div class="profile-avatar">
-
         {% if profile.photo %}
-
-            <img
-                src="{% url 'profile_photo' profile_user.username %}"
-                alt="Photo de {{ profile_user.username }}"
-            >
-
+            <img src="{% url 'profile_photo' profile_user.username %}" alt="Photo de {{ profile_user.username }}">
         {% else %}
-
             <span>{{ profile_user.username|first|upper }}</span>
-
         {% endif %}
-
     </div>
-
 
     <h2>{{ profile_user.username }}</h2>
 
-    {% if profile.bio %}
+    {% if profile.show_bio and profile.bio %}
         <p>{{ profile.bio }}</p>
-    {% else %}
-        <p class="article-meta">Aucune biographie disponible.</p>
+    {% endif %}
+    {% if profile.show_city and profile.city %}
+        <p><strong>Ville :</strong> {{ profile.city }}</p>
+    {% endif %}
+    {% if profile.show_job and profile.job %}
+        <p><strong>Profession :</strong> {{ profile.job }}</p>
+    {% endif %}
+    {% if profile.show_interests and profile.interests %}
+        <p><strong>Centres d’intérêt :</strong> {{ profile.interests }}</p>
+    {% endif %}
+    {% if profile.show_external_link and profile.external_link %}
+        <p><strong>Lien :</strong> <a href="{{ profile.external_link }}" target="_blank" rel="noopener noreferrer">Visiter le lien</a></p>
     {% endif %}
 
-    <p class="article-meta">
-        Membre depuis le {{ profile_user.date_joined|date:"d/m/Y" }}
-    </p>
-
-
-    {% if profile.photo %}
-
-        {% if user == profile_user %}
-
-            <a
-                class="btn btn-secondary"
-                href="{% url 'download_profile_photo' profile_user.username %}"
-            >
-                Télécharger ma photo
-            </a>
-
-        {% elif user.is_authenticated and profile.allow_photo_download %}
-
-            <a
-                class="btn btn-secondary"
-                href="{% url 'download_profile_photo' profile_user.username %}"
-            >
-                Télécharger la photo
-            </a>
-
-        {% endif %}
-
-    {% endif %}
-
+    <p class="article-meta">Membre depuis le {{ profile_user.date_joined|date:"d/m/Y" }}</p>
+    <p class="profile-follow-counts article-meta">{{ followers_count }} abonné(s) · {{ following_count }} abonnement(s)</p>
 
     {% if user.is_authenticated and user != profile_user %}
+        <form method="POST" action="{% url 'toggle_follow' profile_user.username %}" class="profile-follow-form">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button class="btn" type="submit">{% if is_following %}Ne plus suivre{% else %}Suivre +{% endif %}</button>
+        </form>
+    {% endif %}
 
-        <a
-            class="btn"
-            href="{% url 'private_conversation' profile_user.username %}"
-        >
-            Envoyer un message
-        </a>
+    {% if profile.photo %}
+        {% if user == profile_user %}
+            <a class="btn btn-secondary" href="{% url 'download_profile_photo' profile_user.username %}">Télécharger ma photo</a>
+        {% elif user.is_authenticated and profile.allow_photo_download %}
+            <a class="btn btn-secondary" href="{% url 'download_profile_photo' profile_user.username %}">Télécharger la photo</a>
+        {% endif %}
+    {% endif %}
 
+    {% if user.is_authenticated and user != profile_user %}
+        <a class="btn" href="{% url 'private_conversation' profile_user.username %}">Envoyer un message</a>
     {% endif %}
 
     {% if user == profile_user %}
-
-        <a class="btn" href="{% url 'my_profile' %}">
-            Modifier mon profil
-        </a>
-
+        <a class="btn" href="{% url 'my_profile' %}">Modifier mon profil</a>
     {% endif %}
-
 </section>
-
 
 <section class="page-title">
     <h2>Ses publications</h2>
 </section>
 
-
 {% for article in articles %}
-
     <article class="card article-card">
-
         <h3>{{ article.title }}</h3>
-
-        <p class="article-meta">
-            {{ article.created_at|date:"d/m/Y à H:i" }}
-        </p>
+        <p class="article-meta">{{ article.created_at|date:"d/m/Y à H:i" }}</p>
+        {% if article.visibility == 'private' and user == profile_user %}
+            <p class="article-visibility-badge">🔒 Visible uniquement par toi</p>
+        {% endif %}
 
         {% if article.image %}
-
-            <img
-                src="{% url 'article_image' article.id %}"
-                alt="Image de la publication"
-            >
-
+            <a href="{% url 'article_image' article.id %}" data-lightbox-src="{% url 'article_image' article.id %}" data-lightbox-alt="Image de la publication">
+                <img src="{% url 'article_image' article.id %}" alt="Image de la publication">
+            </a>
+        {% endif %}
+        {% if article.gallery_images.all %}
+            <div class="post-image-gallery">
+                {% for gallery_image in article.gallery_images.all %}
+                    <a class="post-image-gallery-item" href="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                       data-lightbox-src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                       data-lightbox-alt="Image {{ forloop.counter }} de la publication">
+                        <img src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                             alt="Image {{ forloop.counter }} de la publication">
+                    </a>
+                {% endfor %}
+            </div>
         {% endif %}
 
         {% if article.video %}
-
             <p>Cette publication contient une vidéo.</p>
-
             {% if article.allow_download or user == profile_user %}
-
-                <a href="{% url 'download_article_media' article.id %}">
-                    Télécharger la vidéo
-                </a>
-
+                <a href="{% url 'download_article_media' article.id %}">Télécharger la vidéo</a>
             {% endif %}
-
         {% endif %}
 
-        <div class="article-content">
-            {{ article.content|truncatewords:40|linebreaks }}
-        </div>
-
-        <a
-            class="btn"
-            href="{% url 'article_detail' article.id %}"
-        >
-            Voir la publication
-        </a>
-
+        <div class="article-content">{{ article.content|truncatewords:40|linebreaks }}</div>
+        <a class="btn" href="{% url 'article_detail' article.id %}">Voir la publication</a>
+        {% if user.is_authenticated and user == profile_user %}
+            <div class="owner-post-controls">
+                <a class="btn btn-secondary" href="{% url 'edit_article' article.id %}">Modifier</a>
+                <form method="POST" action="{% url 'delete_article' article.id %}" onsubmit="return confirm('Supprimer définitivement cette publication ?');">
+                    {% csrf_token %}
+                    <button class="btn btn-danger" type="submit">Supprimer</button>
+                </form>
+            </div>
+        {% endif %}
     </article>
-
 {% empty %}
-
     <div class="empty-state">
         <h3>Aucune publication</h3>
         <p>Cet utilisateur n'a pas encore publié d'article.</p>
     </div>
-
 {% endfor %}
 
 <section class="card">
-
     <h2>Commentaires publiés</h2>
-
     {% for comment in comments %}
-
         <article class="notification-item">
-
             <div>
                 <p>{{ comment.content|truncatewords:35 }}</p>
-
-                <small class="article-meta">
-                    {{ comment.created_at|date:"d/m/Y à H:i" }}
-                </small>
-
-                <p>
-                    <a href="{% url 'article_detail' comment.article.id %}">
-                        Consulter la publication concernée
-                    </a>
-                </p>
+                <small class="article-meta">{{ comment.created_at|date:"d/m/Y à H:i" }}</small>
+                <p><a href="{% url 'article_detail' comment.article.id %}">Consulter la publication concernée</a></p>
             </div>
-
         </article>
-
     {% empty %}
-
-        <p class="article-meta">
-            Aucun commentaire publié.
-        </p>
-
+        <p class="article-meta">Aucun commentaire publié.</p>
     {% endfor %}
-
 </section>
-
 {% endblock %}

@@ -73,16 +73,24 @@
                 {% endif %}
 
                 {% if article.image %}
-                    <a class="post-media"
-                       href="{% url 'article_detail' article.id %}">
-
-                        <img
-                            src="{% url 'article_image' article.id %}"
-                            alt="Image de la publication"
-                            loading="lazy"
-                        >
-
+                    <a class="post-media" href="{% url 'article_detail' article.id %}"
+                       data-lightbox-src="{% url 'article_image' article.id %}"
+                       data-lightbox-alt="Image de la publication">
+                        <img src="{% url 'article_image' article.id %}" alt="Image de la publication" loading="lazy">
                     </a>
+                {% endif %}
+
+                {% if article.gallery_images.all %}
+                    <div class="post-image-gallery">
+                        {% for gallery_image in article.gallery_images.all %}
+                            <a class="post-image-gallery-item" href="{% url 'article_detail' article.id %}"
+                               data-lightbox-src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                               data-lightbox-alt="Image {{ forloop.counter }} de la publication">
+                                <img src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                                     alt="Image {{ forloop.counter }} de la publication" loading="lazy">
+                            </a>
+                        {% endfor %}
+                    </div>
                 {% endif %}
 
                 {% if article.video %}

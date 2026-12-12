@@ -17,6 +17,8 @@ from .models import (
     Message
 )
 
+from datetime import timedelta
+from django.utils import timezone
 
 # Modèle utilisateur utilisé par Django.
 User = get_user_model()
@@ -123,14 +125,20 @@ class MessageAttachmentAccessTests(TestCase):
 
     def assert_download_allowed(self, response):
 
-        # Vérifie que le téléchargement est accepté.
-        self.assertEqual(response.status_code, 200)
+        try:
+            # Vérifie que le téléchargement est accepté.
+            self.assertEqual(response.status_code, 200)
 
-        # Vérifie que le serveur transmet le fichier en pièce jointe.
-        self.assertIn(
-            'attachment',
-            response.get('Content-Disposition', '')
-        )
+            # Vérifie que le serveur transmet le fichier en pièce jointe.
+            self.assertIn(
+                'attachment',
+                response.get('Content-Disposition', '')
+            )
+
+        finally:
+            # Ferme le fichier utilisé par FileResponse.
+            # Indispensable pour permettre le nettoyage sous Windows.
+            response.close()
 
     def test_anonymous_user_cannot_download(self):
 
@@ -198,15 +206,22 @@ class MessageAttachmentAccessTests(TestCase):
 
     def test_suspended_user_cannot_download(self):
 
-        # Suspend l'expéditeur pour vérifier le blocage.
+        # Récupère le profil de l'expéditeur.
         profile = Profile.objects.get(user=self.sender)
-        profile.is_suspended = True
-        profile.save(update_fields=['is_suspended'])
 
+        # Définit une date de fin de suspension dans le futur.
+        profile.suspended_until = timezone.now() + timedelta(hours=1)
+
+        # Enregistre le véritable champ du modèle.
+        profile.save(update_fields=['suspended_until'])
+
+        # Connecte l'expéditeur.
         self.client.force_login(self.sender)
 
+        # Tente de télécharger la pièce jointe.
         response = self.client.get(
             self.download_url(self.private_message)
         )
 
+        # Un utilisateur suspendu doit recevoir un refus d'accès.
         self.assertEqual(response.status_code, 403)

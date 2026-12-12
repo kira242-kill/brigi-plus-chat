@@ -1,141 +1,113 @@
-
 {% extends 'accounts/base.html' %}
 
 {% block title %}Mon profil | Brigi + Chat{% endblock %}
 
 {% block content %}
-
 <div class="page-title">
     <h1>Mon profil</h1>
     <p>Gère ton identité et tes préférences sur Brigi + Chat.</p>
 </div>
 
 <div class="profile-layout">
-
-    <!-- Présentation du profil -->
     <section class="card profile-summary">
-
         <div class="profile-avatar">
             {% if profile.photo %}
-                <img
-                    src="{% url 'profile_photo' request.user.username %}"
-                    alt="Ma photo de profil"
-                >
+                <img src="{% url 'profile_photo' request.user.username %}" alt="Ma photo de profil">
             {% else %}
                 <span>{{ request.user.username|first|upper }}</span>
             {% endif %}
         </div>
 
         <h2>{{ request.user.username }}</h2>
+        <p class="article-meta">Membre depuis le {{ request.user.date_joined|date:"d/m/Y" }}</p>
 
-        <p class="article-meta">
-            Membre depuis le {{ request.user.date_joined|date:"d/m/Y" }}
-        </p>
-
-        {% if profile.bio %}
-            <p>{{ profile.bio }}</p>
-        {% else %}
-            <p class="article-meta">Tu n'as pas encore renseigné ta biographie.</p>
-        {% endif %}
+        {% if profile.bio %}<p>{{ profile.bio }}</p>{% else %}<p class="article-meta">Tu n'as pas encore renseigné ta biographie.</p>{% endif %}
+        {% if profile.city %}<p><strong>Ville :</strong> {{ profile.city }}</p>{% endif %}
+        {% if profile.job %}<p><strong>Profession :</strong> {{ profile.job }}</p>{% endif %}
+        {% if profile.interests %}<p><strong>Centres d’intérêt :</strong> {{ profile.interests }}</p>{% endif %}
+        {% if profile.external_link %}<p><strong>Lien :</strong> <a href="{{ profile.external_link }}" target="_blank" rel="noopener noreferrer">Visiter mon lien</a></p>{% endif %}
 
         {% if profile.photo %}
-            <a
-                class="btn btn-secondary"
-                href="{% url 'download_profile_photo' request.user.username %}"
-            >
-                Télécharger ma photo
-            </a>
+            <a class="btn btn-secondary" href="{% url 'download_profile_photo' request.user.username %}">Télécharger ma photo</a>
         {% endif %}
-
-        <a class="btn" href="{% url 'inbox' %}">
-            Ma messagerie
-        </a>
-
+        <a class="btn" href="{% url 'inbox' %}">Ma messagerie</a>
     </section>
 
-
-    <!-- Modification du profil -->
     <section class="card">
-
         <h2>Modifier mes informations</h2>
-
         <form method="POST" enctype="multipart/form-data">
-
             {% csrf_token %}
 
             <div class="form-group">
                 <label for="bio">Ma biographie</label>
-
-                <textarea
-                    class="form-control"
-                    id="bio"
-                    name="bio"
-                    maxlength="500"
-                    rows="5"
-                    placeholder="Présente-toi à la communauté..."
-                >{{ profile.bio }}</textarea>
+                <textarea class="form-control" id="bio" name="bio" maxlength="500" rows="5" placeholder="Présente-toi à la communauté...">{{ profile.bio }}</textarea>
             </div>
 
+            <div class="form-group">
+                <label for="city">Ma ville</label>
+                <input class="form-control" type="text" id="city" name="city" maxlength="200" value="{{ profile.city }}" placeholder="Ex. : Pointe-Noire">
+            </div>
+
+            <div class="form-group">
+                <label for="job">Ma profession</label>
+                <input class="form-control" type="text" id="job" name="job" maxlength="200" value="{{ profile.job }}" placeholder="Ex. : Étudiant, développeur...">
+            </div>
+
+            <div class="form-group">
+                <label for="interests">Mes centres d’intérêt</label>
+                <input class="form-control" type="text" id="interests" name="interests" maxlength="200" value="{{ profile.interests }}" placeholder="Ex. : Informatique, sport, musique...">
+            </div>
+
+            <div class="form-group">
+                <label for="external_link">Mon lien externe</label>
+                <input class="form-control" type="url" id="external_link" name="external_link" maxlength="200" value="{{ profile.external_link }}" placeholder="https://exemple.com">
+            </div>
 
             <div class="form-group">
                 <label for="photo">Changer ma photo de profil</label>
-
-                <input
-                    class="form-control"
-                    type="file"
-                    id="photo"
-                    name="photo"
-                    accept="image/*"
-                >
+                <input class="form-control" type="file" id="photo" name="photo" accept="image/*">
             </div>
-
 
             <div class="settings-option">
-
-                <h3>Confidentialité</h3>
-
-                <label class="toggle-option">
-
-                    <input
-                        type="checkbox"
-                        name="is_public"
-                        {% if profile.is_public %}checked{% endif %}
-                    >
-
-                    <span>
-                        <strong>Profil public</strong>
-                        <small>Autoriser les autres utilisateurs à consulter mon profil.</small>
-                    </span>
-
-                </label>
-
+                <h3>Visibilité de mes informations</h3>
+                <p class="article-meta">Ces réglages s’appliquent lorsque ton profil est public.</p>
 
                 <label class="toggle-option">
-
-                    <input
-                        type="checkbox"
-                        name="allow_photo_download"
-                        {% if profile.allow_photo_download %}checked{% endif %}
-                    >
-
-                    <span>
-                        <strong>Téléchargement de ma photo</strong>
-                        <small>Autoriser les utilisateurs connectés à télécharger ma photo de profil.</small>
-                    </span>
-
+                    <input type="checkbox" name="show_bio" {% if profile.show_bio %}checked{% endif %}>
+                    <span><strong>Afficher ma biographie</strong><small>Autoriser les visiteurs à voir ma biographie.</small></span>
                 </label>
-
+                <label class="toggle-option">
+                    <input type="checkbox" name="show_city" {% if profile.show_city %}checked{% endif %}>
+                    <span><strong>Afficher ma ville</strong><small>Autoriser les visiteurs à voir ma ville.</small></span>
+                </label>
+                <label class="toggle-option">
+                    <input type="checkbox" name="show_job" {% if profile.show_job %}checked{% endif %}>
+                    <span><strong>Afficher ma profession</strong><small>Autoriser les visiteurs à voir ma profession.</small></span>
+                </label>
+                <label class="toggle-option">
+                    <input type="checkbox" name="show_interests" {% if profile.show_interests %}checked{% endif %}>
+                    <span><strong>Afficher mes centres d’intérêt</strong><small>Autoriser les visiteurs à voir mes centres d’intérêt.</small></span>
+                </label>
+                <label class="toggle-option">
+                    <input type="checkbox" name="show_external_link" {% if profile.show_external_link %}checked{% endif %}>
+                    <span><strong>Afficher mon lien externe</strong><small>Autoriser les visiteurs à voir mon lien externe.</small></span>
+                </label>
             </div>
 
+            <div class="settings-option">
+                <h3>Confidentialité du profil</h3>
+                <label class="toggle-option">
+                    <input type="checkbox" name="is_public" {% if profile.is_public %}checked{% endif %}>
+                    <span><strong>Profil public</strong><small>Autoriser les autres utilisateurs à consulter mon profil.</small></span>
+                </label>
+                <label class="toggle-option">
+                    <input type="checkbox" name="allow_photo_download" {% if profile.allow_photo_download %}checked{% endif %}>
+                    <span><strong>Téléchargement de ma photo</strong><small>Autoriser les utilisateurs connectés à télécharger ma photo de profil.</small></span>
+                </label>
+            </div>
 
-            <button type="submit" class="btn">
-                Enregistrer mes modifications
-            </button>
-
+            <button type="submit" class="btn">Enregistrer mes modifications</button>
         </form>
-
     </section>
-
 </div>
-
 {% endblock %}
