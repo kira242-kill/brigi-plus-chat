@@ -2697,3 +2697,202 @@ body.comments-modal-open {
     width: 16px;
     height: 16px;
 }
+
+/* ==========================================================
+   BARRE MOBILE FIXE — CINQ ACTIONS PRINCIPALES
+   Accueil | Amis | Publier | Messages | Profil
+   ========================================================== */
+
+.header-notifications {
+    position: relative;
+    display: inline-flex;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-main);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface-soft);
+    transition: border-color var(--transition), background var(--transition), transform var(--transition);
+}
+
+.header-notifications:hover {
+    border-color: var(--primary);
+    background: var(--surface);
+    transform: translateY(-1px);
+}
+
+.header-notifications svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.header-notification-badge {
+    position: absolute;
+    top: -5px;
+    right: -6px;
+    min-width: 18px;
+    height: 18px;
+    border: 2px solid var(--surface-strong);
+    font-size: 9px;
+}
+
+.mobile-bottom-nav {
+    display: none;
+}
+
+.mobile-bottom-nav__item {
+    color: var(--text-muted);
+    text-decoration: none;
+}
+
+.mobile-bottom-nav__item:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+    border-radius: 12px;
+}
+
+.mobile-bottom-nav__item svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+@media (max-width: 760px) {
+    body.has-mobile-bottom-nav {
+        padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    }
+
+    body.has-mobile-bottom-nav .mobile-bottom-nav {
+        position: fixed;
+        z-index: 1500;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: flex;
+        min-height: 68px;
+        align-items: center;
+        justify-content: space-around;
+        gap: 2px;
+        padding: 7px 8px calc(7px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--border);
+        background: var(--surface-strong);
+        box-shadow: 0 -9px 28px rgba(0, 0, 0, 0.12);
+        backdrop-filter: blur(22px);
+        -webkit-backdrop-filter: blur(22px);
+    }
+
+    .mobile-bottom-nav__item {
+        position: relative;
+        display: flex;
+        min-width: 0;
+        min-height: 52px;
+        flex: 1 1 20%;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 3px 1px;
+        border-radius: 12px;
+        font-size: 10px;
+        font-weight: 650;
+        line-height: 1.1;
+        white-space: nowrap;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mobile-bottom-nav__item > span:last-child {
+        overflow: hidden;
+        max-width: 100%;
+        text-overflow: ellipsis;
+    }
+
+    .mobile-bottom-nav__item.is-active {
+        color: var(--primary);
+        background: var(--surface-soft);
+    }
+
+    .mobile-bottom-nav__item.is-active svg {
+        filter: drop-shadow(0 0 5px var(--primary));
+    }
+
+    .mobile-bottom-nav__publish {
+        gap: 1px;
+        color: var(--text-main);
+        font-weight: 800;
+    }
+
+    .mobile-bottom-nav__publish-icon {
+        display: grid;
+        width: 43px;
+        height: 43px;
+        place-items: center;
+        margin-top: -17px;
+        border: 3px solid var(--surface-strong);
+        border-radius: 50%;
+        color: #ffffff;
+        background: linear-gradient(135deg, #2563eb, #06b6d4 58%, #7c3aed);
+        box-shadow: 0 5px 18px rgba(37, 99, 235, 0.34);
+        transition: transform .2s ease, box-shadow .2s ease;
+    }
+
+    .mobile-bottom-nav__publish-icon svg {
+        width: 23px;
+        height: 23px;
+        stroke: currentColor;
+        stroke-width: 2.5;
+    }
+
+    .mobile-bottom-nav__publish:hover .mobile-bottom-nav__publish-icon,
+    .mobile-bottom-nav__publish.is-active .mobile-bottom-nav__publish-icon {
+        transform: translateY(-2px) scale(1.04);
+        box-shadow: 0 7px 22px rgba(37, 99, 235, 0.44);
+    }
+
+    .mobile-bottom-nav__publish.is-active {
+        background: transparent;
+        color: var(--primary);
+    }
+}
+
+@media (max-width: 760px) {
+    /* La navigation basse possède déjà l'accès au profil. */
+    .header-user-profile {
+        display: none;
+    }
+}
+
+@media (max-width: 420px) {
+    .header-actions {
+        gap: 5px;
+    }
+
+    .header-notifications {
+        width: 36px;
+        height: 36px;
+        flex-basis: 36px;
+    }
+
+    .theme-mode-button {
+        width: 34px;
+        height: 34px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .header-notifications,
+    .mobile-bottom-nav__publish-icon {
+        transition: none;
+    }
+}

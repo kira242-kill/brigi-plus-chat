@@ -107,7 +107,7 @@ class Profile(UUIDModel):
             ('light', 'Clair'),
             ('dark', 'Sombre'),
         ],
-        default='dark'
+        default='light'
     )
 
     # Informations utilisées par l'administration pour les suspensions.
