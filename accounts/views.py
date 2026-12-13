@@ -821,14 +821,34 @@ def home_view(request):
     paginator = Paginator(articles, 10)
     page_obj = paginator.get_page(request.GET.get('page'))
 
-    return render(request, 'accounts/accueil.html', {
+    # Toutes les données nécessaires au fil d'actualité.
+    context = {
         'articles': page_obj,
         'page_obj': page_obj,
         'statuses': statuses,
         'own_status': own_status,
         'feed_mode': feed_mode,
         'feed_scope': feed_scope,
-    })
+    }
+
+    # Si la requête vient de notre navigation AJAX,
+    # on renvoie uniquement le contenu du fil.
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        html = render_to_string(
+            'accounts/_feed_content.html',
+            context,
+            request=request
+        )
+
+        return JsonResponse({
+            'ok': True,
+            'html': html,
+            'scope': feed_scope,
+            'page': page_obj.number,
+        })
+
+    # Sinon, on conserve le chargement normal de la page.
+    return render(request, 'accounts/accueil.html', context)
 
 
 @login_required
@@ -836,28 +856,81 @@ def home_view(request):
 @require_POST
 def toggle_follow(request, username):
     """Abonne ou désabonne l'utilisateur connecté d'un autre compte."""
-    target = get_object_or_404(User, username=username, is_active=True)
 
+    target = get_object_or_404(
+        User,
+        username=username,
+        is_active=True
+    )
+
+    is_ajax = (
+        request.headers.get('x-requested-with') == 'XMLHttpRequest'
+    )
+
+    # Empêcher l'utilisateur de s'abonner à son propre compte.
     if target.pk == request.user.pk:
-        return HttpResponseForbidden("Tu ne peux pas t'abonner à ton propre compte.")
 
-    relation = Follow.objects.filter(follower=request.user, followed=target).first()
+        error_message = "Tu ne peux pas t'abonner à ton propre compte."
+
+        if is_ajax:
+            return JsonResponse({
+                'ok': False,
+                'error': error_message,
+            }, status=403)
+
+        return HttpResponseForbidden(error_message)
+
+    # Rechercher une relation d'abonnement existante.
+    relation = Follow.objects.filter(
+        follower=request.user,
+        followed=target
+    ).first()
+
     if relation:
+        # La relation existe : on désabonne l'utilisateur.
         relation.delete()
-        messages.success(request, f"Tu ne suis plus {target.username}.")
+
+        following = False
+        message = f"Tu ne suis plus {target.username}."
+
     else:
-        Follow.objects.create(follower=request.user, followed=target)
+        # La relation n'existe pas : on crée l'abonnement.
+        Follow.objects.create(
+            follower=request.user,
+            followed=target
+        )
+
+        # Conserver la notification existante.
         notify(
             target,
             request.user,
             'follow',
             f"{request.user.username} s'est abonné à ton profil."
         )
-        messages.success(request, f"Tu suis maintenant {target.username}.")
 
-    fallback = reverse('public_profile', kwargs={'username': target.username})
-    return redirect(safe_return_url(request, fallback=fallback))
+        following = True
+        message = f"Tu suis maintenant {target.username}."
 
+    # Réponse JSON pour la navigation AJAX.
+    if is_ajax:
+        return JsonResponse({
+            'ok': True,
+            'following': following,
+            'username': target.username,
+            'message': message,
+        })
+
+    # Fonctionnement classique conservé sans AJAX.
+    messages.success(request, message)
+
+    fallback = reverse(
+        'public_profile',
+        kwargs={'username': target.username}
+    )
+
+    return redirect(
+        safe_return_url(request, fallback=fallback)
+    )
 
 @login_required
 @active_account_required
