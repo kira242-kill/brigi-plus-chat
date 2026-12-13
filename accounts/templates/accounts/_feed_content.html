@@ -1,3 +1,5 @@
+{% load hashtag_tags %}
+
 <nav class="feed-tabs" aria-label="Type de fil">
     <a class="feed-tab{% if feed_scope == 'all' %} is-active{% endif %}"
        href="{% url 'accueil' %}?scope=all"
