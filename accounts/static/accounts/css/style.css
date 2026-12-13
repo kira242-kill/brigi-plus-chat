@@ -2947,3 +2947,152 @@ body.comments-modal-open {
     outline-offset: 4px;
     border-radius: 3px;
 }
+
+/* ==========================================================
+   BARRE DE NAVIGATION MOBILE — BRIGI + CHAT
+   Visible sur téléphone et tablette uniquement.
+   ========================================================== */
+
+.mobile-bottom-nav {
+    display: none;
+}
+
+@media (max-width: 1100px) {
+
+    body.brigi-app {
+        padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .mobile-bottom-nav {
+        position: fixed;
+        z-index: 9990;
+        left: 0;
+        right: 0;
+        bottom: 0;
+
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        align-items: end;
+
+        min-height: 72px;
+        padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+
+        background: var(--surface, #101a35);
+        border-top: 1px solid var(--border, rgba(255,255,255,.12));
+
+        box-shadow: 0 -8px 30px rgba(0, 0, 0, .18);
+
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+    }
+
+    .mobile-bottom-nav-item {
+        min-width: 0;
+        min-height: 54px;
+
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 5px;
+
+        color: var(--muted, #9ba9c7);
+        text-decoration: none;
+
+        font-size: 11px;
+        font-weight: 650;
+
+        border-radius: 12px;
+        transition: color .2s ease, background .2s ease;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mobile-bottom-nav-item svg {
+        width: 22px;
+        height: 22px;
+
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .mobile-bottom-nav-item.is-active {
+        color: var(--primary, #65a8ff);
+        background: color-mix(
+            in srgb,
+            var(--primary, #65a8ff) 10%,
+            transparent
+        );
+    }
+
+    .mobile-bottom-nav-item:active {
+        transform: scale(.94);
+    }
+
+    /* Bouton central Publier */
+    .mobile-bottom-nav-publish {
+        position: relative;
+        top: -13px;
+
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 4px;
+
+        color: var(--primary-contrast, #ffffff);
+        text-decoration: none;
+
+        font-size: 11px;
+        font-weight: 750;
+
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mobile-bottom-nav-publish .publish-icon {
+        width: 48px;
+        height: 48px;
+
+        display: flex;
+        justify-content: center;
+        align-items: center;
+
+        border-radius: 17px;
+
+        color: #ffffff;
+        background: linear-gradient(135deg, #397bff, #7957ed);
+
+        font-size: 31px;
+        font-weight: 400;
+        line-height: 1;
+
+        box-shadow: 0 6px 20px rgba(65, 111, 255, .38);
+    }
+
+    .mobile-bottom-nav-publish:active .publish-icon {
+        transform: scale(.92);
+    }
+
+    /* Évite que le contenu soit caché sous la barre */
+    .site-footer {
+        margin-bottom: 8px;
+    }
+}
+
+
+/* ==========================================================
+   ORDINATEUR : BARRE MOBILE MASQUÉE
+   ========================================================== */
+
+@media (min-width: 1101px) {
+
+    .mobile-bottom-nav {
+        display: none !important;
+    }
+
+    body.brigi-app {
+        padding-bottom: 0;
+    }
+}
