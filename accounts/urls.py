@@ -44,6 +44,7 @@ urlpatterns = [
 
     # Commentaires et réponses
     path('comment/<uuid:comment_id>/reply/', views.reply_comment, name='reply_comment'),
+    path('comment/<uuid:comment_id>/report/', views.report_comment, name='report_comment'),
     path('comment/<uuid:comment_id>/like/', views.toggle_comment_like, name='toggle_comment_like'),
 
     path('article/<uuid:article_id>/comments/',views.load_article_comments,name='load_article_comments'),
@@ -54,6 +55,7 @@ urlpatterns = [
 
     # Profils et préférences
     path('profile/', views.my_profile, name='my_profile'),
+    path('profile/<str:username>/report/', views.report_profile, name='report_profile'),
     path('profile/<str:username>/', views.public_profile, name='public_profile'),
     path('follow/<str:username>/toggle/', views.toggle_follow, name='toggle_follow'),
     path('theme/', views.change_theme, name='change_theme_legacy'),

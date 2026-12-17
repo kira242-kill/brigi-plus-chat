@@ -1483,20 +1483,21 @@ class SupportMessage(UUIDModel):
         return f"Support : {self.user.username}"
 
 
+
 # ==========================================================
 # SIGNALEMENTS DE CONTENU
 # ==========================================================
 
 class ContentReport(UUIDModel):
 
-    # Auteur du signalement.
+    # Membre qui effectue le signalement.
     reporter = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name='reports_sent'
     )
 
-    # Publication signalée, si le signalement concerne un article.
+    # Publication éventuellement signalée.
     article = models.ForeignKey(
         Article,
         on_delete=models.CASCADE,
@@ -1505,7 +1506,7 @@ class ContentReport(UUIDModel):
         related_name='reports'
     )
 
-    # Commentaire signalé, si nécessaire.
+    # Commentaire éventuellement signalé.
     comment = models.ForeignKey(
         Comment,
         on_delete=models.CASCADE,
@@ -1514,13 +1515,31 @@ class ContentReport(UUIDModel):
         related_name='reports'
     )
 
-    # Motif du signalement.
-    reason = models.TextField()
+    # Profil éventuellement signalé.
+    profile = models.ForeignKey(
+        Profile,
+        on_delete=models.CASCADE,
+        blank=True,
+        null=True,
+        related_name='reports'
+    )
+
+    # Motif obligatoire du signalement.
+    reason = models.TextField(
+        validators=[MaxLengthValidator(500)]
+    )
+
+    # Précisions facultatives (500 caractères maximum).
+    details = models.TextField(
+        max_length=500,
+        blank=True,
+        validators=[MaxLengthValidator(500)]
+    )
 
     # État du signalement.
     is_resolved = models.BooleanField(default=False)
 
-    # Date du signalement.
+    # Date de création.
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1530,19 +1549,48 @@ class ContentReport(UUIDModel):
                 condition=(
                     models.Q(
                         article__isnull=False,
-                        comment__isnull=True
+                        comment__isnull=True,
+                        profile__isnull=True
                     )
                     | models.Q(
                         article__isnull=True,
-                        comment__isnull=False
+                        comment__isnull=False,
+                        profile__isnull=True
+                    )
+                    | models.Q(
+                        article__isnull=True,
+                        comment__isnull=True,
+                        profile__isnull=False
                     )
                 ),
                 name='report_one_target_only'
+            ),
+
+            # Un membre ne peut signaler deux fois la même publication.
+            models.UniqueConstraint(
+                fields=['reporter', 'article'],
+                condition=models.Q(article__isnull=False),
+                name='unique_reporter_article'
+            ),
+
+            # Un membre ne peut signaler deux fois le même commentaire.
+            models.UniqueConstraint(
+                fields=['reporter', 'comment'],
+                condition=models.Q(comment__isnull=False),
+                name='unique_reporter_comment'
+            ),
+
+            # Un membre ne peut signaler deux fois le même profil.
+            models.UniqueConstraint(
+                fields=['reporter', 'profile'],
+                condition=models.Q(profile__isnull=False),
+                name='unique_reporter_profile'
             ),
         ]
 
     def __str__(self):
         return f"Signalement de {self.reporter.username}"
+
 
 
 # ==========================================================

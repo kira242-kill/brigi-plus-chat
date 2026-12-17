@@ -225,3 +225,272 @@ class MessageAttachmentAccessTests(TestCase):
 
         # Un utilisateur suspendu doit recevoir un refus d'accès.
         self.assertEqual(response.status_code, 403)
+
+
+# ==========================================================
+# TESTS DE SÉCURITÉ DES SIGNALEMENTS
+# ==========================================================
+
+from .models import Article, Comment, ContentReport
+
+
+class ContentReportSecurityTests(TestCase):
+
+    def setUp(self):
+        # Création des utilisateurs de test.
+        self.reporter = User.objects.create_user(
+            username='signaleur_test',
+            password='TestPassword123!'
+        )
+
+        self.author = User.objects.create_user(
+            username='auteur_test',
+            password='TestPassword123!'
+        )
+
+        self.commenter = User.objects.create_user(
+            username='commentateur_test',
+            password='TestPassword123!'
+        )
+
+        # Création des profils nécessaires.
+        for user in (self.reporter, self.author, self.commenter):
+            Profile.objects.get_or_create(user=user)
+
+        # Publication publique de l'auteur.
+        self.article = Article.objects.create(
+            author=self.author,
+            title='Publication de test',
+            content='Contenu de test.',
+            visibility='public'
+        )
+
+        # Commentaire appartenant à un autre utilisateur.
+        self.comment = Comment.objects.create(
+            article=self.article,
+            user=self.commenter,
+            content='Commentaire de test.'
+        )
+
+        self.client.force_login(self.reporter)
+
+        self.report_data = {
+            'reason': 'Contenu inapproprié',
+            'details': 'Précisions concernant le signalement.'
+        }
+
+    def test_report_public_article(self):
+        response = self.client.post(
+            reverse('report_article', kwargs={'article_id': self.article.id}),
+            self.report_data
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            ContentReport.objects.filter(
+                reporter=self.reporter,
+                article=self.article
+            ).exists()
+        )
+
+    def test_duplicate_article_report_is_prevented(self):
+        url = reverse(
+            'report_article',
+            kwargs={'article_id': self.article.id}
+        )
+
+        self.client.post(url, self.report_data)
+        self.client.post(url, self.report_data)
+
+        self.assertEqual(
+            ContentReport.objects.filter(
+                reporter=self.reporter,
+                article=self.article
+            ).count(),
+            1
+        )
+
+    def test_user_cannot_report_own_article(self):
+        self.client.force_login(self.author)
+
+        response = self.client.post(
+            reverse('report_article', kwargs={'article_id': self.article.id}),
+            self.report_data
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(
+            ContentReport.objects.filter(article=self.article).exists()
+        )
+
+    def test_private_article_cannot_be_reported(self):
+        self.article.visibility = 'private'
+        self.article.save(update_fields=['visibility'])
+
+        response = self.client.post(
+            reverse('report_article', kwargs={'article_id': self.article.id}),
+            self.report_data
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(
+            ContentReport.objects.filter(article=self.article).exists()
+        )
+
+    def test_report_comment(self):
+        response = self.client.post(
+            reverse('report_comment', kwargs={'comment_id': self.comment.id}),
+            self.report_data
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            ContentReport.objects.filter(
+                reporter=self.reporter,
+                comment=self.comment
+            ).exists()
+        )
+
+    def test_user_cannot_report_own_comment(self):
+        self.client.force_login(self.commenter)
+
+        response = self.client.post(
+            reverse('report_comment', kwargs={'comment_id': self.comment.id}),
+            self.report_data
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(
+            ContentReport.objects.filter(comment=self.comment).exists()
+        )
+
+    def test_report_public_profile(self):
+        response = self.client.post(
+            reverse(
+                'report_profile',
+                kwargs={'username': self.author.username}
+            ),
+            self.report_data
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            ContentReport.objects.filter(
+                reporter=self.reporter,
+                profile=self.author.profile
+            ).exists()
+        )
+
+    def test_user_cannot_report_own_profile(self):
+        self.client.force_login(self.author)
+
+        response = self.client.post(
+            reverse(
+                'report_profile',
+                kwargs={'username': self.author.username}
+            ),
+            self.report_data
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(
+            ContentReport.objects.filter(profile=self.author.profile).exists()
+        )
+
+    def test_report_requires_reason(self):
+        response = self.client.post(
+            reverse('report_article', kwargs={'article_id': self.article.id}),
+            {'reason': '', 'details': ''}
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            ContentReport.objects.filter(article=self.article).exists()
+        )
+
+    def test_anonymous_user_cannot_report(self):
+        self.client.logout()
+
+        response = self.client.post(
+            reverse('report_article', kwargs={'article_id': self.article.id}),
+            self.report_data
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            ContentReport.objects.filter(article=self.article).exists()
+        )
+
+    def test_get_request_cannot_submit_report(self):
+        response = self.client.get(
+            reverse('report_article', kwargs={'article_id': self.article.id})
+        )
+
+        self.assertEqual(response.status_code, 405)
+        self.assertFalse(
+            ContentReport.objects.filter(article=self.article).exists()
+        )
+
+
+    def test_admin_can_view_reports(self):
+        admin = User.objects.create_superuser(
+            username='admin_signalement',
+            email='admin@test.local',
+            password='AdminPassword123!'
+        )
+
+        self.client.force_login(admin)
+
+        response = self.client.get(reverse('admin_reports'))
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_admin_can_resolve_report(self):
+        admin = User.objects.create_superuser(
+            username='admin_traitement',
+            email='traitement@test.local',
+            password='AdminPassword123!'
+        )
+
+        report = ContentReport.objects.create(
+            reporter=self.reporter,
+            article=self.article,
+            reason='Contenu inapproprié',
+            details='Test de traitement administratif.'
+        )
+
+        self.client.force_login(admin)
+
+        response = self.client.post(
+            reverse(
+                'admin_resolve_report',
+                kwargs={'report_id': report.id}
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        report.refresh_from_db()
+        self.assertTrue(report.is_resolved)
+
+    def test_regular_user_cannot_resolve_report(self):
+        report = ContentReport.objects.create(
+            reporter=self.reporter,
+            article=self.article,
+            reason='Contenu inapproprié',
+            details='Test de protection administrative.'
+        )
+
+        self.client.force_login(self.reporter)
+
+        response = self.client.post(
+            reverse(
+                'admin_resolve_report',
+                kwargs={'report_id': report.id}
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        report.refresh_from_db()
+        self.assertFalse(report.is_resolved)

@@ -4528,14 +4528,18 @@ def admin_dashboard(request):
         total_likes=Count('likes', distinct=True)
     ).order_by('-total_likes')[:10]
 
-    # Derniers signalements concernant uniquement des contenus publics.
+    # Derniers signalements non traités, tous types de contenus confondus.
     reports = ContentReport.objects.filter(
         is_resolved=False
-    ).filter(
-        Q(article__isnull=True) | Q(article__visibility='public')
-    ).filter(
-        Q(comment__isnull=True) | Q(comment__article__visibility='public')
-    ).select_related('reporter', 'article', 'comment').order_by('-created_at')[:20]
+    ).select_related(
+        'reporter',
+        'article',
+        'article__author',
+        'comment',
+        'comment__user',
+        'profile',
+        'profile__user'
+    ).order_by('-created_at')[:20]
 
     # Derniers messages envoyés au support.
     support_messages = SupportMessage.objects.filter(
@@ -4711,17 +4715,43 @@ def admin_reply_support(request, user_id):
 @login_required(login_url='admin_login')
 @user_passes_test(user_is_admin, login_url='admin_login')
 def admin_reports(request):
+    """
+    Affiche les signalements dans l'administration.
+    Permet de filtrer les signalements en attente, traités ou tous.
+    """
 
-    reports = ContentReport.objects.filter(
-        Q(article__isnull=True) | Q(article__visibility='public')
-    ).filter(
-        Q(comment__isnull=True) | Q(comment__article__visibility='public')
-    ).select_related(
-        'reporter', 'article', 'comment'
+    # Récupère le filtre demandé.
+    status_filter = request.GET.get('status', 'open')
+
+    # Récupère tous les signalements, y compris ceux qui
+    # concernent des contenus devenus privés ou bloqués.
+    reports = ContentReport.objects.select_related(
+        'reporter',
+        'article',
+        'article__author',
+        'comment',
+        'comment__user',
+        'profile',
+        'profile__user'
     ).order_by('-created_at')
 
+    # Applique le filtre de statut.
+    if status_filter == 'open':
+        reports = reports.filter(is_resolved=False)
+
+    elif status_filter == 'resolved':
+        reports = reports.filter(is_resolved=True)
+
+    else:
+        status_filter = 'all'
+
+    # Affiche 20 signalements par page.
+    paginator = Paginator(reports, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
     return render(request, 'accounts/admin_reports.html', {
-        'reports': reports
+        'page_obj': page_obj,
+        'status_filter': status_filter,
     })
 
 
@@ -4733,66 +4763,175 @@ def admin_reports(request):
 @user_passes_test(user_is_admin, login_url='admin_login')
 @require_POST
 def admin_resolve_report(request, report_id):
+    """Marque un signalement comme traité."""
 
+    # L'administrateur doit pouvoir traiter tous les signalements,
+    # même si le contenu concerné est devenu privé ou bloqué.
     report = get_object_or_404(
-        ContentReport.objects.filter(
-            Q(article__isnull=True) | Q(article__visibility='public')
-        ).filter(
-            Q(comment__isnull=True) | Q(comment__article__visibility='public')
-        ),
+        ContentReport,
         id=report_id
     )
 
     report.is_resolved = True
     report.save(update_fields=['is_resolved'])
 
+    messages.success(request, "Le signalement a été marqué comme traité.")
+
     return redirect('admin_reports')
 
 
 # ==========================================================
-# ENVOYER UN SIGNALEMENT
+# ENVOYER DES SIGNALEMENTS
 # ==========================================================
+
+REPORT_MAX_LENGTH = 500
+
+
+def validate_report_fields(request):
+    """Récupère et valide le motif et les précisions du signalement."""
+    reason = request.POST.get('reason', '').strip()
+    details = request.POST.get('details', '').strip()
+
+    if not reason:
+        return None, None, "Le motif du signalement est obligatoire."
+
+    if len(reason) > REPORT_MAX_LENGTH:
+        return None, None, "Le motif ne peut pas dépasser 500 caractères."
+
+    if len(details) > REPORT_MAX_LENGTH:
+        return None, None, "Les précisions ne peuvent pas dépasser 500 caractères."
+
+    return reason, details, None
 
 
 @login_required
 @active_account_required
 @require_POST
 def report_article(request, article_id):
-
-    # Récupère uniquement un article publié et non bloqué.
+    """Signaler une publication publique."""
     article = get_visible_article(request, article_id)
+
     if article.visibility != 'public':
-        return HttpResponseForbidden("Une publication privée ne peut pas être signalée par d'autres utilisateurs.")
+        return HttpResponseForbidden(
+            "Une publication privée ne peut pas être signalée."
+        )
 
-    # Récupère et nettoie le motif du signalement.
-    reason = request.POST.get('reason', '').strip()
+    if article.author_id == request.user.pk:
+        return HttpResponseForbidden(
+            "Vous ne pouvez pas signaler votre propre publication."
+        )
 
-    # Vérifie que le motif n'est pas vide.
-    if not reason:
-        messages.error(request, "Veuillez préciser le motif du signalement.")
+    reason, details, error = validate_report_fields(request)
+
+    if error:
+        messages.error(request, error)
         return redirect('article_detail', article_id=article.id)
 
-    # Limite la longueur du motif selon le champ du modèle.
-    reason = reason[:ContentReport._meta.get_field('reason').max_length]
-
-    # Empêche un utilisateur de signaler plusieurs fois
-    # le même article tant qu'un signalement existe déjà.
-    existing_report = ContentReport.objects.filter(
+    report, created = ContentReport.objects.get_or_create(
         reporter=request.user,
-        article=article
-    ).exists()
+        article=article,
+        defaults={
+            'reason': reason,
+            'details': details,
+        }
+    )
 
-    if existing_report:
-        messages.info(request, "Vous avez déjà signalé cette publication.")
-    else:
-        ContentReport.objects.create(
-            reporter=request.user,
-            article=article,
-            reason=reason
-        )
+    if created:
         messages.success(request, "Votre signalement a été transmis.")
+    else:
+        messages.info(request, "Vous avez déjà signalé cette publication.")
 
     return redirect('article_detail', article_id=article.id)
+
+
+@login_required
+@active_account_required
+@require_POST
+def report_comment(request, comment_id):
+    """Signaler un commentaire ou une réponse publique."""
+    comment = get_object_or_404(
+        Comment.objects.select_related('article', 'user'),
+        id=comment_id,
+        article__is_published=True,
+        article__is_blocked=False
+    )
+
+    article = comment.article
+
+    if article.visibility != 'public':
+        raise Http404("Commentaire introuvable.")
+
+    if comment.user_id == request.user.pk:
+        return HttpResponseForbidden(
+            "Vous ne pouvez pas signaler votre propre commentaire."
+        )
+
+    reason, details, error = validate_report_fields(request)
+
+    if error:
+        messages.error(request, error)
+        return redirect(
+            reverse('article_detail', args=[article.id]) + '#comments'
+        )
+
+    report, created = ContentReport.objects.get_or_create(
+        reporter=request.user,
+        comment=comment,
+        defaults={
+            'reason': reason,
+            'details': details,
+        }
+    )
+
+    if created:
+        messages.success(request, "Votre signalement a été transmis.")
+    else:
+        messages.info(request, "Vous avez déjà signalé ce commentaire.")
+
+    return redirect(
+        reverse('article_detail', args=[article.id]) + '#comment-' + str(comment.id)
+    )
+
+
+@login_required
+@active_account_required
+@require_POST
+def report_profile(request, username):
+    """Signaler le profil public d'un autre membre."""
+    profile = get_object_or_404(
+        Profile.objects.select_related('user'),
+        user__username=username
+    )
+
+    if not profile.is_public:
+        raise Http404("Profil introuvable.")
+
+    if profile.user_id == request.user.pk:
+        return HttpResponseForbidden(
+            "Vous ne pouvez pas signaler votre propre profil."
+        )
+
+    reason, details, error = validate_report_fields(request)
+
+    if error:
+        messages.error(request, error)
+        return redirect('public_profile', username=username)
+
+    report, created = ContentReport.objects.get_or_create(
+        reporter=request.user,
+        profile=profile,
+        defaults={
+            'reason': reason,
+            'details': details,
+        }
+    )
+
+    if created:
+        messages.success(request, "Votre signalement a été transmis.")
+    else:
+        messages.info(request, "Vous avez déjà signalé ce profil.")
+
+    return redirect('public_profile', username=username)
 
 
 

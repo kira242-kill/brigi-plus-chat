@@ -76,6 +76,35 @@
         <a class="btn" href="{% url 'private_conversation' profile_user.username %}">Envoyer un message</a>
     {% endif %}
 
+    {% if user.is_authenticated and user != profile_user and profile.is_public %}
+        <details class="report-composer">
+            <summary class="btn btn-secondary">Signaler ce profil</summary>
+
+            <form method="POST" action="{% url 'report_profile' profile_user.username %}">
+                {% csrf_token %}
+
+                <label for="profile-report-reason">Motif du signalement *</label>
+                <textarea
+                    id="profile-report-reason"
+                    name="reason"
+                    maxlength="500"
+                    required
+                    placeholder="Explique pourquoi tu signales ce profil..."
+                ></textarea>
+
+                <label for="profile-report-details">Précisions complémentaires (facultatif)</label>
+                <textarea
+                    id="profile-report-details"
+                    name="details"
+                    maxlength="500"
+                    placeholder="Ajoute des précisions si nécessaire..."
+                ></textarea>
+
+                <button class="btn" type="submit">Envoyer le signalement</button>
+            </form>
+        </details>
+    {% endif %}
+
     {% if user == profile_user %}
         <a class="btn" href="{% url 'my_profile' %}">Modifier mon profil</a>
     {% endif %}

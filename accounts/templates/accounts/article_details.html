@@ -80,6 +80,35 @@
                 <button class="post-action" type="submit">↗ Partager</button>
             </form>
         {% endif %}
+
+        {% if user.is_authenticated and user != article.author and article.visibility == 'public' %}
+            <details class="report-composer">
+                <summary class="post-action">Signaler</summary>
+
+                <form method="POST" action="{% url 'report_article' article.id %}">
+                    {% csrf_token %}
+
+                    <label for="detail-report-reason">Motif du signalement *</label>
+                    <textarea
+                        id="detail-report-reason"
+                        name="reason"
+                        maxlength="500"
+                        required
+                        placeholder="Explique pourquoi tu signales cette publication..."
+                    ></textarea>
+
+                    <label for="detail-report-details">Précisions complémentaires (facultatif)</label>
+                    <textarea
+                        id="detail-report-details"
+                        name="details"
+                        maxlength="500"
+                        placeholder="Ajoute des précisions si nécessaire..."
+                    ></textarea>
+
+                    <button class="post-action" type="submit">Envoyer le signalement</button>
+                </form>
+            </details>
+        {% endif %}
     </div>
     {% if article.image and article.allow_download or user == article.author and article.image %}<a class="download-link" href="{% url 'download_article_media' article.id %}">Télécharger l'image</a>{% elif article.image %}<p class="muted-text">Le téléchargement de cette image est désactivé par son auteur.</p>{% endif %}
     {% if article.gallery_images.all and article.allow_download or article.gallery_images.all and user == article.author %}

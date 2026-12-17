@@ -159,6 +159,36 @@
                             <button class="post-action" type="submit">↗ Partager</button>
                         </form>
                     {% endif %}
+
+                    {% if user.is_authenticated and user != article.author and article.visibility == 'public' %}
+                        <details class="report-composer">
+                            <summary class="post-action">Signaler</summary>
+
+                            <form method="POST" action="{% url 'report_article' article.id %}">
+                                {% csrf_token %}
+
+                                <label for="report-reason-{{ article.id }}">Motif du signalement *</label>
+                                <textarea
+                                    id="report-reason-{{ article.id }}"
+                                    name="reason"
+                                    maxlength="500"
+                                    required
+                                    placeholder="Explique pourquoi tu signales cette publication..."
+                                ></textarea>
+
+                                <label for="report-details-{{ article.id }}">Précisions complémentaires (facultatif)</label>
+                                <textarea
+                                    id="report-details-{{ article.id }}"
+                                    name="details"
+                                    maxlength="500"
+                                    placeholder="Ajoute des précisions si nécessaire..."
+                                ></textarea>
+
+                                <button class="post-action" type="submit">Envoyer le signalement</button>
+                            </form>
+                        </details>
+                    {% endif %}
+
                     {% if user.is_authenticated and user == article.author %}
                         <a class="post-action" href="{% url 'edit_article' article.id %}">Modifier</a>
                         <form method="POST" action="{% url 'delete_article' article.id %}" onsubmit="return confirm('Supprimer définitivement cette publication ?');">

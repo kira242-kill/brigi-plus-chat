@@ -36,7 +36,25 @@
     <article class="admin-panel">
         <div class="admin-panel-heading"><div><span class="admin-kicker">MODÉRATION</span><h3>Signalements en attente</h3></div><a class="admin-text-link" href="{% url 'admin_reports' %}">Ouvrir →</a></div>
         {% for report in reports|slice:':5' %}
-            <div class="admin-compact-row"><div><strong>{{ report.reporter.username }}</strong><small>{{ report.reason|truncatechars:85 }}</small></div><span class="admin-status status-pending">À traiter</span></div>
+            <div class="admin-compact-row">
+                <div>
+                    <strong>{{ report.reporter.username }}</strong>
+
+                    <small>
+                        {% if report.article %}
+                            Publication signalée
+                        {% elif report.comment %}
+                            Commentaire signalé
+                        {% elif report.profile %}
+                            Profil signalé
+                        {% endif %}
+                    </small>
+
+                    <small>{{ report.reason|truncatechars:85 }}</small>
+                </div>
+
+                <span class="admin-status status-pending">À traiter</span>
+            </div>
         {% empty %}<p class="admin-empty">Aucun signalement en attente.</p>{% endfor %}
     </article>
 

@@ -25,6 +25,35 @@
                     <button type="submit" aria-label="Envoyer la réponse">➤</button>
                 </form>
             </details>
+
+            {% if user != comment.user and comment.article.visibility == 'public' %}
+                <details class="report-composer">
+                    <summary class="post-action">Signaler</summary>
+
+                    <form method="POST" action="{% url 'report_comment' comment.id %}">
+                        {% csrf_token %}
+
+                        <label for="comment-report-reason-{{ comment.id }}">Motif du signalement *</label>
+                        <textarea
+                            id="comment-report-reason-{{ comment.id }}"
+                            name="reason"
+                            maxlength="500"
+                            required
+                            placeholder="Explique pourquoi tu signales ce commentaire..."
+                        ></textarea>
+
+                        <label for="comment-report-details-{{ comment.id }}">Précisions complémentaires (facultatif)</label>
+                        <textarea
+                            id="comment-report-details-{{ comment.id }}"
+                            name="details"
+                            maxlength="500"
+                            placeholder="Ajoute des précisions si nécessaire..."
+                        ></textarea>
+
+                        <button class="post-action" type="submit">Envoyer le signalement</button>
+                    </form>
+                </details>
+            {% endif %}
         {% else %}
             <a class="comment-like-button" href="{% url 'login' %}">♥ J’aime · {{ comment.likes_count }}</a>
         {% endif %}
