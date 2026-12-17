@@ -64,11 +64,17 @@ urlpatterns = [
     # Téléchargement contrôlé de la photo d'un profil.
     path('profile/<str:username>/photo/download/',views.download_profile_photo,name='download_profile_photo'),
 
+    path('profile/<str:username>/followers/',views.profile_followers,name='profile_followers'),
+
+    path('profile/<str:username>/following/', views.profile_following, name='profile_following'),
+
     # Statuts
     path('statuses/', views.status_list, name='status_list'),
     path('status/create/', views.create_status, name='create_status'),
     path('status/<uuid:status_id>/delete/', views.delete_status, name='delete_status'),
     path('status/<uuid:status_id>/media/', views.status_media, name='status_media'),
+    path('status/<uuid:status_id>/view/', views.mark_status_viewed,name='mark_status_viewed'),
+
 
     # Amis
     path('friends/', views.friends_view, name='friends'),

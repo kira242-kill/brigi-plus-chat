@@ -1,0 +1,101 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}
+    {{ list_title }} de {{ profile_user.username }} | Brigi + Chat
+{% endblock %}
+
+{% block content %}
+
+<section class="page-title">
+    <h1>{{ list_title }}</h1>
+    <p>{{ list_description }}</p>
+    <p class="article-meta">
+        {{ page_obj.paginator.count }} membre(s)
+    </p>
+
+    <a class="btn btn-secondary"
+       href="{% url 'public_profile' profile_user.username %}">
+        ← Retour au profil
+    </a>
+</section>
+
+<section class="card">
+
+    {% for member in members %}
+
+        <article class="notification-item">
+
+            <a class="post-author"
+               href="{% url 'public_profile' member.username %}">
+
+                <span class="avatar-fallback">
+
+                    {% if member.profile and member.profile.photo %}
+                        {% if member.profile.is_public or user == member %}
+                            <img
+                                src="{% url 'profile_photo' member.username %}"
+                                alt="Photo de {{ member.username }}"
+                                loading="lazy"
+                            >
+                        {% else %}
+                            {{ member.username|first|upper }}
+                        {% endif %}
+                    {% else %}
+                        {{ member.username|first|upper }}
+                    {% endif %}
+
+                </span>
+
+                <span>
+                    <strong>{{ member.username }}</strong>
+                    <small>Consulter le profil →</small>
+                </span>
+
+            </a>
+
+        </article>
+
+    {% empty %}
+
+        <div class="empty-state">
+            <h2>Aucun membre pour le moment</h2>
+            <p>
+                Cette liste ne contient actuellement aucun membre.
+            </p>
+        </div>
+
+    {% endfor %}
+
+    {% if page_obj.paginator.num_pages > 1 %}
+
+        <nav class="notifications-pagination"
+             aria-label="Pagination des membres">
+
+            <div>
+                {% if page_obj.has_previous %}
+                    <a href="?page={{ page_obj.previous_page_number }}">
+                        ← Précédent
+                    </a>
+                {% endif %}
+            </div>
+
+            <span>
+                Page {{ page_obj.number }}
+                sur {{ page_obj.paginator.num_pages }}
+            </span>
+
+            <div>
+                {% if page_obj.has_next %}
+                    <a href="?page={{ page_obj.next_page_number }}">
+                        Suivant →
+                    </a>
+                {% endif %}
+            </div>
+
+        </nav>
+
+    {% endif %}
+
+</section>
+
+{% endblock %}

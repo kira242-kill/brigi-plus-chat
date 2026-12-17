@@ -74,21 +74,22 @@
 
                 <label for="status-media">
                     <span>▧</span>
-                    Ajouter une photo ou une vidéo
+                    Ajouter une image
                 </label>
 
                 <input
                     type="file"
                     name="media"
                     id="status-media"
-                    accept=".jpg,.jpeg,.png,.mp4,.webm,.mov"
+                    accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                    required
                 >
 
                 <small>
-                    Images JPG, JPEG ou PNG : 2 Mo maximum.
-                    Vidéos MP4, WebM ou MOV : 50 Mo maximum.
-                    Tu peux publier uniquement du texte,
-                    un média ou les deux.
+                    Images JPG ou PNG uniquement.
+                    Taille maximale : 2 Mo.
+                    Légende facultative de 200 caractères maximum.
+                    Ton statut expirera après 24 heures.
                 </small>
 
             </div>

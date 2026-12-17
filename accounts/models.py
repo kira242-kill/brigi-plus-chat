@@ -8,7 +8,7 @@ import mimetypes
 import uuid
 
 from django.contrib.auth.models import AbstractUser
-
+from django.core.validators import MaxLengthValidator
 
 # ==========================================================
 # MODELE DE BASE : IDENTIFIANTS UUID
@@ -70,12 +70,12 @@ class Profile(UUIDModel):
         blank=True,
         null=True
     )
-    
+
      # Autorisation donnée aux autres utilisateurs de télécharger
     # officiellement la photo de profil.
     # Désactivée par défaut pour protéger les nouveaux profils.
     allow_photo_download = models.BooleanField(default=False)
-	
+
 
     # Biographie personnelle.
     bio = models.TextField(max_length=500, blank=True)
@@ -587,8 +587,11 @@ class Comment(UUIDModel):
         related_name='replies'
     )
 
-    # Texte du commentaire.
-    content = models.TextField()
+    # Texte du commentaire : maximum 1 000 caractères.
+    content = models.TextField(
+        max_length=1000,
+        validators=[MaxLengthValidator(1000)]
+    )
 
     # Date de création.
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1295,7 +1298,7 @@ class Status(UUIDModel):
     )
 
     # Texte facultatif du statut.
-    text = models.CharField(max_length=500, blank=True)
+    text = models.CharField(max_length=200, blank=True)
 
     # Média facultatif : photo ou vidéo.
     media = models.FileField(
@@ -1312,12 +1315,54 @@ class Status(UUIDModel):
 
     # Vérifie si le statut a expiré.
     @property
-    
+
     def is_expired(self):
         return self.expires_at <= timezone.now()
 
     def __str__(self):
         return f"Statut de {self.user.username}"
+
+# ==========================================================
+# SUIVI DES CONSULTATIONS DES STORIES
+# ==========================================================
+
+class StatusView(UUIDModel):
+
+    # Story consultée.
+    status = models.ForeignKey(
+        Status,
+        on_delete=models.CASCADE,
+        related_name='view_records'
+    )
+
+    # Utilisateur ayant consulté la story.
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='viewed_statuses'
+    )
+
+    # Date et heure de consultation.
+    viewed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['status', 'user'],
+                name='unique_status_view_user'
+            ),
+        ]
+
+        indexes = [
+            models.Index(fields=['user', 'viewed_at']),
+            models.Index(fields=['status', 'viewed_at']),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.user.username} a consulté "
+            f"le statut de {self.status.user.username}"
+        )
 
 
 # ==========================================================
@@ -1334,7 +1379,8 @@ class Notification(UUIDModel):
         ('comment_like', "J'aime sur un commentaire"),
         ('friend_request', 'Demande d’amitié'),
         ('friend_accepted', 'Demande d’amitié acceptée'),
-        ('follow', 'Nouvel abonnement'),
+        ('follow', 'Nouvel abonné'),
+        ('new_article', 'Nouvelle publication'),
         ('message', 'Nouveau message'),
         ('group_invite', 'Invitation à un groupe'),
         ('warning', 'Avertissement administratif'),

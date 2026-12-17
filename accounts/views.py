@@ -45,7 +45,7 @@ from .models import (
     Profile, Article, ArticleImage, ArticleView, ArticleFeedback, ArticleEngagement, FeedPreference, Comment, Like, CommentLike, ConversationSetting,
     Share, Friendship, Follow, ChatGroup, GroupMembership, GroupInvitation,
     Message, MessageRead, ConversationState, MessageHiddenForUser, Status, Notification,
-    SupportMessage, ContentReport, ActivitySession, Hashtag, ArticleHashtag
+    SupportMessage, ContentReport, ActivitySession, Hashtag, StatusView, ArticleHashtag
 )
 
 from PIL import Image as PILImage, UnidentifiedImageError
@@ -224,29 +224,28 @@ def active_group_membership(group, user):
 def get_status_visible_user_ids(user):
     """
     Retourne l'identifiant de l'utilisateur connecté
-    et ceux de ses amis dont la demande est acceptée.
+    et ceux des membres auxquels il est abonné,
+    à condition que leur profil soit public.
     """
 
     if not user.is_authenticated:
         return set()
 
+    # L'utilisateur peut toujours consulter ses propres statuts.
     visible_user_ids = {user.pk}
 
-    friendships = Friendship.objects.filter(
-        status='accepted'
-    ).filter(
-        Q(requester=user) | Q(receiver=user)
+    # Ajouter uniquement les utilisateurs suivis,
+    # actifs et possédant un profil public.
+    followed_ids = Follow.objects.filter(
+        follower=user,
+        followed__is_active=True,
+        followed__profile__is_public=True
     ).values_list(
-        'requester_id',
-        'receiver_id'
+        'followed_id',
+        flat=True
     )
 
-    for requester_id, receiver_id in friendships:
-
-        if requester_id == user.pk:
-            visible_user_ids.add(receiver_id)
-        else:
-            visible_user_ids.add(requester_id)
+    visible_user_ids.update(followed_ids)
 
     return visible_user_ids
 
@@ -777,24 +776,54 @@ def home_view(request):
             ).values_list('followed_id', flat=True)
             articles = articles.filter(author_id__in=followed_ids)
 
-        # Statuts accessibles : propres statuts et ceux des amis acceptés.
+        # ==================================================
+        # STORIES DES UTILISATEURS SUIVIS
+        # ==================================================
+
         visible_user_ids = get_status_visible_user_ids(request.user)
+
+        status_now = timezone.now()
+
         active_statuses = Status.objects.filter(
             user_id__in=visible_user_ids,
-            expires_at__gt=timezone.now()
+            expires_at__gt=status_now
         ).select_related(
             'user',
             'user__profile'
+        ).annotate(
+            is_viewed=Exists(
+                StatusView.objects.filter(
+                    status_id=OuterRef('pk'),
+                    user=request.user
+                )
+            )
         ).order_by('-created_at')
 
-        own_status = active_statuses.filter(user=request.user).first()
-        friend_statuses = active_statuses.exclude(user=request.user)
-        statuses = []
-        seen_users = set()
+        # Dernière story de l'utilisateur connecté.
+        own_status = active_statuses.filter(
+            user=request.user
+        ).first()
+
+        # Récupérer les stories des membres suivis.
+        friend_statuses = active_statuses.exclude(
+            user=request.user
+        )
+
+        statuses_by_user = {}
+
         for status in friend_statuses:
-            if status.user_id not in seen_users:
-                statuses.append(status)
-                seen_users.add(status.user_id)
+
+            # Conserver la story la plus récente de chaque membre.
+            if status.user_id not in statuses_by_user:
+                status.has_unseen = False
+                statuses_by_user[status.user_id] = status
+
+            # L'anneau reste non consulté si au moins une story
+            # active de ce membre n'a pas encore été vue.
+            if not status.is_viewed:
+                statuses_by_user[status.user_id].has_unseen = True
+
+        statuses = list(statuses_by_user.values())
 
     else:
         articles = articles.annotate(
@@ -1319,6 +1348,16 @@ def edit_article(request, article_id):
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
+            # Le cahier des charges limite les commentaires à 1 000 caractères.
+        if len(content) > 1000:
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': False,
+                    'error': 'Un commentaire ne peut pas dépasser 1 000 caractères.'
+                }, status=400)
+
+            messages.error(request, "Un commentaire ne peut pas dépasser 1 000 caractères.")
+            return redirect('article_detail', article_id=article.id)
         visibility = request.POST.get('visibility', article.visibility).strip()
         allow_download = request.POST.get('allow_download') == 'on'
         allow_repost = request.POST.get('allow_repost') == 'on'
@@ -1569,6 +1608,39 @@ def create_article(request):
 
                 extract_article_hashtags(article)
 
+                # ==================================================
+                # NOTIFIER LES ABONNÉS LORS D'UNE PUBLICATION PUBLIQUE
+                # ==================================================
+
+                if visibility == 'public':
+
+                    # Récupérer les identifiants des abonnés actifs.
+                    follower_ids = Follow.objects.filter(
+                        followed=request.user,
+                        follower__is_active=True
+                    ).values_list(
+                        'follower_id',
+                        flat=True
+                    )
+
+                    # Créer une notification pour chaque abonné.
+                    Notification.objects.bulk_create(
+                        [
+                            Notification(
+                                recipient_id=follower_id,
+                                actor=request.user,
+                                article=article,
+                                notification_type='new_article',
+                                message=(
+                                    f"{request.user.username} "
+                                    "a publié une nouvelle publication."
+                                )
+                            )
+                            for follower_id in follower_ids
+                        ],
+                        batch_size=500
+                    )
+
             messages.success(request, "Publication créée avec succès.")
             return redirect('accueil')
 
@@ -1682,6 +1754,7 @@ def load_article_comments(request, article_id):
     # Seuls les utilisateurs connectés peuvent interagir.
     return comment_list_json(request, article)
 
+
 # ==========================================================
 # AJOUTER UN COMMENTAIRE
 # ==========================================================
@@ -1690,44 +1763,112 @@ def load_article_comments(request, article_id):
 @require_POST
 def add_comment(request, article_id):
 
-    # Récupération de la publication.
+    # Récupération de la publication accessible à l'utilisateur.
     article = get_visible_article(request, article_id)
 
     # Vérification de la suspension.
     if user_is_suspended(request.user):
-        return HttpResponseForbidden("Compte suspendu.")
+        error_message = "Compte suspendu."
+
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse(
+                {'success': False, 'error': error_message},
+                status=403
+            )
+
+        return HttpResponseForbidden(error_message)
 
     # Récupération du texte.
     content = request.POST.get('content', '').strip()
 
-    if content:
-        # Création du commentaire.
+    # Refus des commentaires vides.
+    if not content:
+        error_message = "Le commentaire ne peut pas être vide."
+
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse(
+                {'success': False, 'error': error_message},
+                status=400
+            )
+
+        messages.error(request, error_message)
+        return redirect(
+            reverse('article_detail', args=[article.id]) + '#comments'
+        )
+
+    # Vérification de la longueur maximale.
+    if len(content) > 1000:
+        error_message = (
+            "Un commentaire ne peut pas dépasser 1 000 caractères."
+        )
+
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse(
+                {'success': False, 'error': error_message},
+                status=400
+            )
+
+        messages.error(request, error_message)
+        return redirect(
+            reverse('article_detail', args=[article.id]) + '#comments'
+        )
+
+    # Création protégée contre les ajouts simultanés.
+    with transaction.atomic():
+
+        # Verrouille la publication pendant la vérification.
+        article_locked = Article.objects.select_for_update().get(
+            pk=article.pk
+        )
+
+        # Compte les commentaires et toutes leurs réponses.
+        total_comments = article_locked.comments.count()
+
+        # Refuse tout nouvel ajout lorsque la limite est atteinte.
+        if total_comments >= 500:
+            error_message = (
+                "Cette publication a atteint sa limite de "
+                "500 commentaires et réponses."
+            )
+
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse(
+                    {'success': False, 'error': error_message},
+                    status=400
+                )
+
+            messages.error(request, error_message)
+            return redirect(
+                reverse('article_detail', args=[article.id]) + '#comments'
+            )
+
+        # Crée le commentaire.
         comment = Comment.objects.create(
-            article=article,
+            article=article_locked,
             user=request.user,
             content=content
         )
 
-        # Notification de l'auteur de la publication.
-        notify(
-            article.author,
-            request.user,
-            'comment',
-            f"{request.user.username} a commenté votre publication.",
-            article,
-            comment
-        )
+    # Notification de l'auteur de la publication.
+    notify(
+        article.author,
+        request.user,
+        'comment',
+        f"{request.user.username} a commenté votre publication.",
+        article,
+        comment
+    )
 
+    # Réponse AJAX avec la liste actualisée.
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
         return comment_list_json(
-            request, article, comment.id if content else None
+            request, article, comment.id
         )
 
+    # Redirection vers le commentaire créé.
     destination = reverse('article_detail', args=[article.id])
-    if content:
-        destination += f'#comment-{comment.id}'
-    else:
-        destination += '#comments'
+    destination += f'#comment-{comment.id}'
+
     return redirect(destination)
 
 
@@ -1742,45 +1883,117 @@ def reply_comment(request, comment_id):
 
     # Récupération du commentaire parent.
     parent = get_object_or_404(
-        Comment.objects.select_related('article'),
+        Comment.objects.select_related('article', 'user'),
         id=comment_id,
         article__is_published=True,
         article__is_blocked=False
     )
+
+    # Vérification de la visibilité de la publication.
     if not article_is_visible_to_user(parent.article, request.user):
         raise Http404("Commentaire introuvable.")
 
     # Récupération du texte.
     content = request.POST.get('content', '').strip()
 
-    if content:
-        # Création de la réponse avec son parent.
+    # Refus des réponses vides.
+    if not content:
+        error_message = "La réponse ne peut pas être vide."
+
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse(
+                {'success': False, 'error': error_message},
+                status=400
+            )
+
+        messages.error(request, error_message)
+        return redirect(
+            reverse('article_detail', args=[parent.article.id])
+            + f'#comment-{parent.id}'
+        )
+
+    # Vérification de la longueur maximale.
+    if len(content) > 1000:
+        error_message = (
+            "Une réponse ne peut pas dépasser 1 000 caractères."
+        )
+
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse(
+                {'success': False, 'error': error_message},
+                status=400
+            )
+
+        messages.error(request, error_message)
+        return redirect(
+            reverse('article_detail', args=[parent.article.id])
+            + f'#comment-{parent.id}'
+        )
+
+    # Création protégée contre les ajouts simultanés.
+    with transaction.atomic():
+
+        # Verrouille la publication pendant la vérification.
+        article_locked = Article.objects.select_for_update().get(
+            pk=parent.article_id
+        )
+
+        # Compte les commentaires et toutes leurs réponses.
+        total_comments = article_locked.comments.count()
+
+        # Refuse tout nouvel ajout lorsque la limite est atteinte.
+        if total_comments >= 500:
+            error_message = (
+                "Cette publication a atteint sa limite de "
+                "500 commentaires et réponses."
+            )
+
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse(
+                    {'success': False, 'error': error_message},
+                    status=400
+                )
+
+            messages.error(request, error_message)
+            return redirect(
+                reverse('article_detail', args=[parent.article.id])
+                + '#comments'
+            )
+
+        # Création de la réponse avec son commentaire parent.
         reply = Comment.objects.create(
-            article=parent.article,
+            article=article_locked,
             user=request.user,
             parent=parent,
             content=content
         )
 
-        # Notification de l'auteur du commentaire parent.
-        notify(
-            parent.user,
-            request.user,
-            'reply',
-            f"{request.user.username} a répondu à votre commentaire.",
-            parent.article,
-            reply
-        )
+    # Notification de l'auteur du commentaire parent.
+    notify(
+        parent.user,
+        request.user,
+        'reply',
+        f"{request.user.username} a répondu à votre commentaire.",
+        parent.article,
+        reply
+    )
 
+    # Réponse AJAX avec la liste actualisée.
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
         return comment_list_json(
-            request, parent.article, reply.id if content else parent.id
+            request,
+            parent.article,
+            reply.id
         )
 
-    destination = reverse('article_detail', args=[parent.article.id])
-    destination += f'#comment-{reply.id if content else parent.id}'
-    return redirect(destination)
+    # Redirection vers la réponse créée.
+    destination = reverse(
+        'article_detail',
+        args=[parent.article.id]
+    )
+    destination += f'#comment-{reply.id}'
 
+    return redirect(destination)
 
 
 # ==========================================================
@@ -2495,49 +2708,239 @@ def public_profile(request, username):
         user=profile_user
     )
 
-    # Refuse l'accès aux profils privés pour les visiteurs étrangers.
+    # Refuser l'accès aux profils privés pour les visiteurs étrangers.
     if not profile.is_public:
-        if not request.user.is_authenticated or request.user != profile_user:
+        if (
+            not request.user.is_authenticated
+            or request.user.pk != profile_user.pk
+        ):
             return HttpResponseForbidden("Ce profil est privé.")
+
+    # ======================================================
+    # PUBLICATIONS DU MEMBRE
+    # ======================================================
 
     articles = Article.objects.filter(
         author=profile_user,
         is_published=True,
         is_blocked=False
     )
-    if not request.user.is_authenticated or request.user.pk != profile_user.pk:
-        articles = articles.filter(visibility='public')
-    articles = articles.prefetch_related('gallery_images').order_by('-created_at')
 
-    # Les commentaires liés à une publication privée restent invisibles
-    # aux visiteurs du profil, même si celui-ci est public.
+    # Les visiteurs étrangers ne voient que les publications publiques.
+    if (
+        not request.user.is_authenticated
+        or request.user.pk != profile_user.pk
+    ):
+        articles = articles.filter(
+            visibility='public'
+        )
+
+    articles = articles.prefetch_related(
+        'gallery_images'
+    ).order_by(
+        '-created_at'
+    )
+
+    # ======================================================
+    # COMMENTAIRES DU MEMBRE
+    # ======================================================
+
     comments = Comment.objects.filter(
         user=profile_user,
         article__is_published=True,
         article__is_blocked=False
-    ).filter(
-        Q(article__visibility='public') | Q(article__author=profile_user)
-    ).select_related(
+    )
+
+    if (
+        request.user.is_authenticated
+        and request.user.pk == profile_user.pk
+    ):
+        # Le propriétaire peut voir ses commentaires liés
+        # à ses publications publiques et à ses publications privées.
+        comments = comments.filter(
+            Q(article__visibility='public')
+            | Q(article__author=profile_user)
+        )
+
+    else:
+        # Les visiteurs étrangers ne voient que les commentaires
+        # liés aux publications publiques.
+        comments = comments.filter(
+            article__visibility='public'
+        )
+
+    comments = comments.select_related(
         'article'
-    ).order_by('-created_at')[:20]
+    ).order_by(
+        '-created_at'
+    )[:20]
+
+    # ======================================================
+    # ÉTAT DE L'ABONNEMENT
+    # ======================================================
 
     is_following = False
-    if request.user.is_authenticated and request.user.pk != profile_user.pk:
+
+    if (
+        request.user.is_authenticated
+        and request.user.pk != profile_user.pk
+    ):
         is_following = Follow.objects.filter(
             follower=request.user,
             followed=profile_user
         ).exists()
 
-    return render(request, 'accounts/public_profile.html', {
-        'profile_user': profile_user,
-        'profile': profile,
-        'articles': articles,
-        'comments': comments,
-        'is_following': is_following,
-        'followers_count': Follow.objects.filter(followed=profile_user).count(),
-        'following_count': Follow.objects.filter(follower=profile_user).count(),
-    })
+    # ======================================================
+    # COMPTEURS D'ABONNEMENTS
+    # ======================================================
 
+    followers_count = Follow.objects.filter(
+        followed=profile_user
+    ).count()
+
+    following_count = Follow.objects.filter(
+        follower=profile_user
+    ).count()
+
+    # ======================================================
+    # STORIES ACTIVES DU PROFIL
+    # ======================================================
+
+    profile_statuses = Status.objects.filter(
+        user=profile_user,
+        expires_at__gt=timezone.now()
+    ).order_by('-created_at')
+
+    # Identifier le type de média pour l'affichage.
+    for status in profile_statuses:
+
+        status.media_kind = ''
+
+        if status.media:
+            mime_type, _ = mimetypes.guess_type(status.media.name)
+
+            if mime_type and mime_type.startswith('image/'):
+                status.media_kind = 'image'
+
+            elif mime_type and mime_type.startswith('video/'):
+                status.media_kind = 'video'
+
+            else:
+                status.media_kind = 'file'
+
+    # ======================================================
+    # AFFICHAGE DU PROFIL
+    # ======================================================
+
+    return render(
+        request,
+        'accounts/public_profile.html',
+        {
+            'profile_user': profile_user,
+            'profile': profile,
+            'articles': articles,
+            'comments': comments,
+            'is_following': is_following,
+            'followers_count': followers_count,
+            'following_count': following_count,
+            'profile_statuses': profile_statuses,
+        }
+    )
+
+# ==========================================================
+# AFFICHER LA LISTE DES ABONNÉS D'UN UTILISATEUR
+# ==========================================================
+
+@login_required
+def profile_followers(request, username):
+
+    profile_user = get_object_or_404(
+        User,
+        username=username
+    )
+
+    profile, _ = Profile.objects.get_or_create(
+        user=profile_user
+    )
+
+    # Protéger les profils privés.
+    if not profile.is_public and request.user.pk != profile_user.pk:
+        return HttpResponseForbidden("Ce profil est privé.")
+
+    # Récupérer les utilisateurs qui suivent ce membre.
+    members = User.objects.filter(
+        following_relations__followed=profile_user,
+        is_active=True
+    ).select_related(
+        'profile'
+    ).distinct().order_by(
+        'username'
+    )
+
+    paginator = Paginator(members, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'accounts/profile_relationship_list.html',
+        {
+            'profile_user': profile_user,
+            'members': page_obj.object_list,
+            'page_obj': page_obj,
+            'list_title': 'Abonnés',
+            'list_description': (
+                f"Les membres qui suivent {profile_user.username}."
+            ),
+        }
+    )
+
+
+# ==========================================================
+# AFFICHER LA LISTE DES ABONNEMENTS D'UN UTILISATEUR
+# ==========================================================
+
+@login_required
+def profile_following(request, username):
+
+    profile_user = get_object_or_404(
+        User,
+        username=username
+    )
+
+    profile, _ = Profile.objects.get_or_create(
+        user=profile_user
+    )
+
+    # Protéger les profils privés.
+    if not profile.is_public and request.user.pk != profile_user.pk:
+        return HttpResponseForbidden("Ce profil est privé.")
+
+    # Récupérer les membres suivis par cet utilisateur.
+    members = User.objects.filter(
+        follower_relations__follower=profile_user,
+        is_active=True
+    ).select_related(
+        'profile'
+    ).distinct().order_by(
+        'username'
+    )
+
+    paginator = Paginator(members, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'accounts/profile_relationship_list.html',
+        {
+            'profile_user': profile_user,
+            'members': page_obj.object_list,
+            'page_obj': page_obj,
+            'list_title': 'Abonnements',
+            'list_description': (
+                f"Les membres suivis par {profile_user.username}."
+            ),
+        }
+    )
 
 # ==========================================================
 # VALIDATION DU MÉDIA D'UN STATUT
@@ -2639,52 +3042,108 @@ def validate_status_media(media):
 
 @login_required
 @active_account_required
+@require_POST
 def create_status(request):
 
-    if request.method == 'POST':
+    text = request.POST.get('text', '').strip()
+    media = request.FILES.get('media')
 
-        text = request.POST.get('text', '').strip()
-        media = request.FILES.get('media')
+    # La légende est facultative, mais l'image est obligatoire.
+    if not media:
+        messages.error(
+            request,
+            "Ajoute une image JPG ou PNG pour publier ton statut."
+        )
+        return redirect('create_status')
 
-        # Limite du texte : 200 caractères.
-        if len(text) > MAX_STATUS_TEXT_LENGTH:
-            messages.error(
-                request,
-                "Ton statut ne peut pas dépasser 200 caractères."
-            )
-            return redirect('create_status')
+    # Vérifier la longueur de la légende.
+    if len(text) > 200:
+        messages.error(
+            request,
+            "La légende ne peut pas dépasser 200 caractères."
+        )
+        return redirect('create_status')
 
-        # Il faut au moins un texte ou un média.
-        if not text and not media:
-            messages.error(
-                request,
-                "Écris un texte ou ajoute une photo ou une vidéo."
-            )
-            return redirect('create_status')
+    # ======================================================
+    # CONTRÔLE DE LA TAILLE ET DU FORMAT DE L'IMAGE
+    # ======================================================
 
-        # Vérifie réellement le contenu du fichier.
-        if media:
-            validation_error = validate_status_media(media)
+    MAX_STATUS_IMAGE_SIZE = 2 * 1024 * 1024
 
-            if validation_error:
-                messages.error(request, validation_error)
+    if media.size > MAX_STATUS_IMAGE_SIZE:
+        messages.error(
+            request,
+            "L'image ne doit pas dépasser 2 Mo."
+        )
+        return redirect('create_status')
+
+    extension = (
+        '.' + media.name.rsplit('.', 1)[-1].lower()
+        if '.' in media.name else ''
+    )
+
+    allowed_formats = {
+        '.jpg': 'JPEG',
+        '.jpeg': 'JPEG',
+        '.png': 'PNG',
+    }
+
+    expected_format = allowed_formats.get(extension)
+
+    if not expected_format:
+        messages.error(
+            request,
+            "Format non autorisé. Utilise une image JPG ou PNG."
+        )
+        return redirect('create_status')
+
+    # Vérifier le véritable format du fichier avec Pillow.
+    try:
+        media.seek(0)
+
+        with PILImage.open(media) as opened_image:
+
+            if opened_image.format != expected_format:
+                messages.error(
+                    request,
+                    "Le contenu de l'image ne correspond pas à son extension."
+                )
                 return redirect('create_status')
 
-        Status.objects.create(
-            user=request.user,
-            text=text,
-            media=media
-        )
+            opened_image.verify()
 
-        messages.success(
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        SyntaxError,
+        PILImage.DecompressionBombError
+    ):
+        messages.error(
             request,
-            "Ton statut a été publié avec succès."
+            "L'image est invalide ou endommagée."
         )
+        return redirect('create_status')
 
-        return redirect('status_list')
+    finally:
+        media.seek(0)
 
-    return render(request, 'accounts/create_status.html')
+    # ======================================================
+    # ENREGISTREMENT DU STATUT
+    # ======================================================
 
+    Status.objects.create(
+        user=request.user,
+        text=text,
+        media=media
+    )
+
+    messages.success(
+        request,
+        "Ton statut a été publié avec succès."
+    )
+
+    return redirect('status_list')
 # ==========================================================
 # CONSULTER LES STATUTS DE SES CONTACTS
 # ==========================================================
@@ -2747,24 +3206,80 @@ def status_list(request):
         'selected_status_user': selected_status_user,
     })
 
+# ==========================================================
+# ENREGISTRER LA CONSULTATION D'UNE STORY
+# ==========================================================
 
+@login_required
+@active_account_required
+@require_POST
+def mark_status_viewed(request, status_id):
+
+    status = get_object_or_404(
+        Status.objects.select_related('user'),
+        id=status_id,
+        expires_at__gt=timezone.now()
+    )
+
+    # L'auteur ne compte pas comme spectateur de sa propre story.
+    if status.user_id == request.user.pk:
+        return JsonResponse({
+            'ok': True,
+            'already_viewed': True,
+        })
+
+    # Les stories privées ne peuvent pas être consultées par autrui.
+    is_public_profile = Profile.objects.filter(
+        user_id=status.user_id,
+        is_public=True
+    ).exists()
+
+    if not is_public_profile:
+        return JsonResponse({
+            'ok': False,
+            'error': "Cette story n'est pas accessible."
+        }, status=403)
+
+    # Une seule consultation par utilisateur et par story.
+    _, created = StatusView.objects.get_or_create(
+        status=status,
+        user=request.user
+    )
+
+    return JsonResponse({
+        'ok': True,
+        'already_viewed': not created,
+    })
 
 # ==========================================================
 # AFFICHER LE MÉDIA D'UN STATUT AUTORISÉ
 # ==========================================================
 
-@login_required
-@active_account_required
 def status_media(request, status_id):
 
-    visible_user_ids = get_status_visible_user_ids(request.user)
-
     status = get_object_or_404(
-        Status,
+        Status.objects.select_related('user'),
         id=status_id,
-        user_id__in=visible_user_ids,
         expires_at__gt=timezone.now()
     )
+
+    # Vérifier si le demandeur est le propriétaire du statut.
+    is_owner = (
+        request.user.is_authenticated
+        and request.user.pk == status.user_id
+    )
+
+    # Les autres visiteurs ne peuvent consulter que les stories
+    # des profils publics.
+    is_public_profile = Profile.objects.filter(
+        user_id=status.user_id,
+        is_public=True
+    ).exists()
+
+    if not is_owner and not is_public_profile:
+        return HttpResponseForbidden(
+            "Cette story appartient à un profil privé."
+        )
 
     if not status.media:
         raise Http404("Ce statut ne possède aucun média.")
@@ -3756,11 +4271,17 @@ def message_attachment_preview(request, message_id):
 # NOTIFICATIONS
 # ==========================================================
 
+# ==========================================================
+# AFFICHER LE CENTRE DE NOTIFICATIONS
+# ==========================================================
+
 @login_required
 def notification_list(request):
 
+    # Enregistrer l'activité de l'utilisateur.
     track_activity(request.user)
 
+    # Récupérer les notifications de l'utilisateur connecté.
     notifications_queryset = request.user.notifications.select_related(
         'actor',
         'article',
@@ -3768,15 +4289,31 @@ def notification_list(request):
         'group_invitation__group'
     ).order_by('-created_at')
 
+    # Compter les notifications non lues.
+    unread_notifications_count = request.user.notifications.filter(
+        is_read=False
+    ).count()
+
     # Pagination : 20 notifications par page.
-    paginator = Paginator(notifications_queryset, 20)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    paginator = Paginator(
+        notifications_queryset,
+        20
+    )
+
+    page_obj = paginator.get_page(
+        request.GET.get('page')
+    )
 
     # L'ouverture du centre ne marque aucune notification comme lue.
-    return render(request, 'accounts/notifications.html', {
-        'notifications': page_obj.object_list,
-        'page_obj': page_obj,
-    })
+    return render(
+        request,
+        'accounts/notifications.html',
+        {
+            'notifications': page_obj.object_list,
+            'page_obj': page_obj,
+            'unread_notifications_count': unread_notifications_count,
+        }
+    )
 
 
 # ==========================================================

@@ -14,6 +14,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Charge les variables du fichier .env situé à côté de manage.py.
 load_dotenv(BASE_DIR / '.env')
 
+# ==========================================================
+# CONFIGURATION CLOUDINARY
+# ==========================================================
+
+CLOUDINARY_CLOUD_NAME = os.getenv('CLOUDINARY_CLOUD_NAME', '').strip()
+CLOUDINARY_API_KEY = os.getenv('CLOUDINARY_API_KEY', '').strip()
+CLOUDINARY_API_SECRET = os.getenv('CLOUDINARY_API_SECRET', '').strip()
 
 # ==========================================================
 # CONFIGURATION DE SÉCURITÉ
@@ -220,7 +227,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 STORAGES = {
     'default': {
-        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+        'BACKEND': 'accounts.storage_backends.AuthenticatedCloudinaryStorage',
     },
     'staticfiles': {
         'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',

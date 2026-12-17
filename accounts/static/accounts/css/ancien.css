@@ -3922,3 +3922,17 @@ textarea.form-control {
         margin-left: 12px;
     }
 }
+
+/* ==========================================================
+   STORIES — ÉTAT CONSULTÉ / NON CONSULTÉ
+   ========================================================== */
+
+.status-story-ring-unseen {
+    outline: 3px solid #278df5;
+    outline-offset: 2px;
+}
+
+.status-story-ring-seen {
+    outline: 3px solid #8994a5;
+    outline-offset: 2px;
+}

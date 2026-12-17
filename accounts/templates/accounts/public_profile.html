@@ -1,8 +1,14 @@
 {% extends 'accounts/base.html' %}
+{% load static %}
 
 {% block title %}Profil de {{ profile_user.username }} | Brigi + Chat{% endblock %}
 
 {% block content %}
+
+{% if user.is_authenticated %}
+    <meta name="csrf-token" content="{{ csrf_token }}">
+{% endif %}
+
 <div class="page-title">
     <h1>Profil de {{ profile_user.username }}</h1>
     <p>Découvre son espace sur Brigi + Chat.</p>
@@ -36,7 +42,19 @@
     {% endif %}
 
     <p class="article-meta">Membre depuis le {{ profile_user.date_joined|date:"d/m/Y" }}</p>
-    <p class="profile-follow-counts article-meta">{{ followers_count }} abonné(s) · {{ following_count }} abonnement(s)</p>
+    <div class="profile-follow-counts article-meta">
+
+        <a href="{% url 'profile_followers' profile_user.username %}">
+            <strong>{{ followers_count }}</strong> abonné(s)
+        </a>
+
+        <span> · </span>
+
+        <a href="{% url 'profile_following' profile_user.username %}">
+            <strong>{{ following_count }}</strong> abonnement(s)
+        </a>
+
+    </div>
 
     {% if user.is_authenticated and user != profile_user %}
         <form method="POST" action="{% url 'toggle_follow' profile_user.username %}" class="profile-follow-form">
@@ -61,6 +79,115 @@
     {% if user == profile_user %}
         <a class="btn" href="{% url 'my_profile' %}">Modifier mon profil</a>
     {% endif %}
+</section>
+
+<!-- ==================================================
+     STORIES ACTIVES DU PROFIL
+================================================== -->
+
+<section class="card profile-stories-section">
+
+    <div class="section-heading">
+        <div>
+            <span class="eyebrow">24 HEURES</span>
+            <h2>Ses stories</h2>
+            <p class="muted-text">
+                Les moments récents de {{ profile_user.username }}.
+            </p>
+        </div>
+
+        <span class="statuses-total">
+            {{ profile_statuses|length }} story(s)
+        </span>
+    </div>
+
+    <div class="statuses-grid profile-statuses-grid">
+
+        {% for status in profile_statuses %}
+
+            <article
+                class="status-display-card"
+                id="profile-status-{{ status.id }}"
+                {% if user.is_authenticated and user.pk != profile_user.pk %}
+                    data-status-view-url="{% url 'mark_status_viewed' status.id %}"
+                {% endif %}
+            >
+
+                <header class="status-display-header">
+
+                    <strong>{{ profile_user.username }}</strong>
+
+                    <small>
+                        {{ status.created_at|date:"d/m/Y à H:i" }}
+                    </small>
+
+                </header>
+
+                {% if status.media %}
+
+                    <div class="status-display-media">
+
+                        {% if status.media_kind == 'image' %}
+
+                            <a
+                                href="{% url 'status_media' status.id %}"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                <img
+                                    src="{% url 'status_media' status.id %}"
+                                    alt="Story de {{ profile_user.username }}"
+                                    loading="lazy"
+                                >
+                            </a>
+
+                        {% elif status.media_kind == 'video' %}
+
+                            <video controls preload="metadata">
+                                <source src="{% url 'status_media' status.id %}">
+                                Ton navigateur ne peut pas lire cette vidéo.
+                            </video>
+
+                        {% else %}
+
+                            <a href="{% url 'status_media' status.id %}">
+                                Consulter le média
+                            </a>
+
+                        {% endif %}
+
+                    </div>
+
+                {% endif %}
+
+                {% if status.text %}
+                    <div class="status-display-text">
+                        {{ status.text|linebreaksbr }}
+                    </div>
+                {% endif %}
+
+                <footer class="status-display-footer">
+                    <span>✦ Brigi + Chat</span>
+                    <span>
+                        Expire le {{ status.expires_at|date:"d/m à H:i" }}
+                    </span>
+                </footer>
+
+            </article>
+
+        {% empty %}
+
+            <div class="empty-state">
+                <h3>Aucune story active</h3>
+                <p>
+                    Ce membre n'a aucun moment partagé actuellement.
+                </p>
+            </div>
+
+        {% endfor %}
+
+    </div>
+
 </section>
 
 <section class="page-title">
@@ -133,4 +260,13 @@
         <p class="article-meta">Aucun commentaire publié.</p>
     {% endfor %}
 </section>
+{% endblock %}
+
+{% block extra_js %}
+    {% if user.is_authenticated %}
+        <script
+            src="{% static 'accounts/js/status_views.js' %}?v=2"
+            defer
+        ></script>
+    {% endif %}
 {% endblock %}

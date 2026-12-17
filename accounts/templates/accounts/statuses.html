@@ -1,9 +1,14 @@
 
 {% extends 'accounts/base.html' %}
+{% load static %}
 
 {% block title %}Statuts de mes contacts | Brigi + Chat{% endblock %}
 
 {% block content %}
+
+{% if user.is_authenticated %}
+    <meta name="csrf-token" content="{{ csrf_token }}">
+{% endif %}
 
 <div class="statuses-page">
 
@@ -62,8 +67,13 @@
 
         {% for status in statuses %}
 
-            <article class="status-display-card"
-                     id="status-{{ status.id }}">
+            <article
+                class="status-display-card"
+                id="status-{{ status.id }}"
+                {% if status.user_id != request.user.id %}
+                    data-status-view-url="{% url 'mark_status_viewed' status.id %}"
+                {% endif %}
+            >
 
                 <header class="status-display-header">
 
@@ -195,4 +205,11 @@
 
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
+    <script
+        src="{% static 'accounts/js/status_views.js' %}?v=1"
+        defer
+    ></script>
 {% endblock %}

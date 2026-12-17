@@ -121,7 +121,7 @@
                    href="{% url 'status_list' %}?user={{ status.user.username|urlencode }}#status-{{ status.id }}"
                    title="Voir les statuts de {{ status.user.username }}">
 
-                    <span class="status-story-ring">
+                    <span class="status-story-ring{% if status.has_unseen %} status-story-ring-unseen{% else %} status-story-ring-seen{% endif %}">
 
                         <span class="status-story-avatar">
 
