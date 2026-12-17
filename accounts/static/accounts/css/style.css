@@ -3227,3 +3227,55 @@ body.comments-modal-open {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
 }
+
+/* Correction du bouton œil : priorité sur les styles des boutons de formulaire */
+.password-field-wrapper {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+
+.password-field-wrapper .password-visibility-toggle {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+
+    margin: 0;
+    padding: 0;
+
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-main);
+
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 5;
+}
+
+.password-field-wrapper .password-visibility-toggle:hover {
+    background: rgba(128, 128, 128, 0.15);
+}
+
+.password-field-wrapper .password-visibility-toggle:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.password-field-wrapper input {
+    width: 100%;
+    box-sizing: border-box;
+    padding-right: 48px;
+}
