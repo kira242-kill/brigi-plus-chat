@@ -1,9 +1,14 @@
 
 {% extends 'accounts/base.html' %}
+{% load static %}
 
 {% block title %}Conversation avec {{ other_user.username }} | Brigi + Chat{% endblock %}
 
 {% block content %}
+
+{% if user.is_authenticated %}
+    <meta name="csrf-token" content="{{ csrf_token }}">
+{% endif %}
 
 <section class="chat-shell private-chat-shell">
 
@@ -27,7 +32,15 @@
 
             <span>
                 <strong>{{ other_user.username }}</strong>
+
                 <small>Conversation privée</small>
+
+                <small class="presence-widget"
+                    data-presence-url="{% url 'presence_status' other_user.username %}"
+                    data-activity-url="{% url 'presence_activity' %}"
+                    data-presence-label>
+                    Vérification de la présence...
+                </small>
             </span>
 
         </a>
@@ -440,4 +453,8 @@
 
 </section>
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'accounts/js/presence.js' %}"></script>
 {% endblock %}

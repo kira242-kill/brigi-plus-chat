@@ -288,6 +288,97 @@ def track_activity(user):
             session.save(update_fields=['last_seen'])
 
 
+# ==========================================================
+# PRÉSENCE : ENREGISTRER UNE ACTIVITÉ RÉELLE
+# ==========================================================
+
+@login_required
+@active_account_required
+def presence_activity(request):
+
+    if request.method != 'POST':
+        return JsonResponse(
+            {'error': 'Méthode non autorisée.'},
+            status=405
+        )
+
+    now = timezone.now()
+
+    session = ActivitySession.objects.filter(
+        user=request.user,
+        ended_at__isnull=True
+    ).order_by('-started_at').first()
+
+    if session is None:
+
+        ActivitySession.objects.create(
+            user=request.user,
+            last_seen=now
+        )
+
+    elif (now - session.last_seen).total_seconds() > 30 * 60:
+
+        session.ended_at = session.last_seen
+        session.save(update_fields=['ended_at'])
+
+        ActivitySession.objects.create(
+            user=request.user,
+            last_seen=now
+        )
+
+    else:
+
+        session.last_seen = now
+        session.save(update_fields=['last_seen'])
+
+    return JsonResponse({'success': True})
+
+
+# ==========================================================
+# PRÉSENCE : CONSULTER LE STATUT D'UN MEMBRE
+# ==========================================================
+
+@login_required
+@active_account_required
+def presence_status(request, username):
+
+    if request.method != 'GET':
+        return JsonResponse(
+            {'error': 'Méthode non autorisée.'},
+            status=405
+        )
+
+    profile_user = get_object_or_404(
+        User,
+        username=username
+    )
+
+    now = timezone.now()
+    cutoff = now - timedelta(minutes=5)
+
+    session = ActivitySession.objects.filter(
+        user=profile_user
+    ).order_by('-started_at').first()
+
+    last_seen = None
+
+    if session:
+        last_seen = session.last_seen
+    elif profile_user.last_login:
+        last_seen = profile_user.last_login
+
+    is_online = bool(
+        session
+        and session.ended_at is None
+        and session.last_seen >= cutoff
+    )
+
+    return JsonResponse({
+        'username': profile_user.username,
+        'online': is_online,
+        'last_seen': last_seen.isoformat() if last_seen else None,
+    })
+
 
 
 

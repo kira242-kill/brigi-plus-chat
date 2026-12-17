@@ -25,6 +25,12 @@
 
     <h2>{{ profile_user.username }}</h2>
 
+    <div class="presence-widget"
+        data-presence-url="{% url 'presence_status' profile_user.username %}"
+        data-activity-url="{% url 'presence_activity' %}">
+        <span data-presence-label>Vérification de la présence...</span>
+    </div>
+
     {% if profile.show_bio and profile.bio %}
         <p>{{ profile.bio }}</p>
     {% endif %}
@@ -297,5 +303,6 @@
             src="{% static 'accounts/js/status_views.js' %}?v=2"
             defer
         ></script>
+        <script src="{% static 'accounts/js/presence.js' %}"></script>
     {% endif %}
 {% endblock %}

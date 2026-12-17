@@ -126,6 +126,9 @@ MIDDLEWARE = [
 
     # Protection contre le détournement de pages par iframe.
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    
+    # Suivi automatique de l'activité et de la présence.
+    'accounts.middleware.PresenceTrackingMiddleware',
 ]
 
 ROOT_URLCONF = 'article_community.urls'

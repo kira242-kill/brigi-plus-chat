@@ -1,6 +1,16 @@
 <article class="comment-thread-item" id="comment-{{ comment.id }}">
     <div class="comment-thread-header">
-        <span class="avatar-fallback comment-avatar">{{ comment.user.username|first|upper }}</span>
+        <span class="avatar-fallback comment-avatar">
+            {% if comment.user.profile.photo %}
+                <img
+                    src="{% url 'profile_photo' comment.user.username %}"
+                    alt="Photo de {{ comment.user.username }}"
+                >
+            {% else %}
+                {{ comment.user.username|first|upper }}
+            {% endif %}
+        </span>
+
         <strong>{{ comment.user.username }}</strong>
         <small>{{ comment.created_at|date:"d/m/Y à H:i" }}</small>
     </div>

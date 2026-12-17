@@ -77,6 +77,8 @@ urlpatterns = [
     path('status/<uuid:status_id>/media/', views.status_media, name='status_media'),
     path('status/<uuid:status_id>/view/', views.mark_status_viewed,name='mark_status_viewed'),
 
+    path('presence/activity/', views.presence_activity, name='presence_activity'),
+    path('presence/<str:username>/status/', views.presence_status, name='presence_status'),
 
     # Amis
     path('friends/', views.friends_view, name='friends'),
