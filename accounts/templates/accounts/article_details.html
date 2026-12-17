@@ -43,7 +43,30 @@
             {% endfor %}
         </div>
     {% endif %}
-    {% if article.video %}<div class="media-placeholder"><span>▶</span><strong>Publication vidéo</strong>{% if article.allow_download or user == article.author %}<a href="{% url 'download_article_media' article.id %}">Télécharger la vidéo</a>{% endif %}</div>{% endif %}
+    
+    {% if article.video %}
+        <div class="post-media post-video detail-video-container">
+            <video
+                class="feed-video"
+                controls
+                playsinline
+                preload="metadata"
+            >
+                <source
+                    src="{% url 'article_video' article.id %}"
+                    type="video/mp4"
+                >
+                Ton navigateur ne prend pas en charge la lecture vidéo.
+            </video>
+        </div>
+
+        {% if article.allow_download or user == article.author %}
+            <a class="download-link" href="{% url 'download_article_media' article.id %}">
+                Télécharger la vidéo
+            </a>
+        {% endif %}
+    {% endif %}
+
     <div class="article-content detail-content">{{ article.content|linebreaks }}</div>
     <div class="post-stats detail-stats"><span>👍 {{ article.likes_count }} J'aime</span><span>◉ {{ total_views }} vues</span><span>▢ {{ article.comments.count }} commentaires</span><span>↗ {{ article.shares_count }} partages</span></div>
     <div class="post-actions detail-actions">
