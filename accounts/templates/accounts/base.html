@@ -15,8 +15,7 @@
     <title>{% block title %}Brigi + Chat{% endblock %}</title>
 
     <!-- Feuille de style principale -->
-    <link rel="stylesheet"
-          href="{% static 'accounts/css/style.css' %}?v=20261213-mobile-bottom-nav">
+    <link rel="stylesheet" href="{% static 'accounts/css/style.css' %}?v=20261217-password-visibility-1">
 
     {% block extra_css %}{% endblock %}
 </head>
@@ -481,7 +480,8 @@
     =================================================== -->
 
     <script src="{% static 'accounts/js/brigi.js' %}?v=20261212-publication-gallery" defer></script>
-
+    <script src="{% static 'accounts/js/emoji-picker.js' %}?v=20261217-1" defer></script>
+    <script src="{% static 'accounts/js/password-visibility.js' %}?v=20261217-1" defer></script>
     {% block extra_js %}{% endblock %}
 
 </body>
