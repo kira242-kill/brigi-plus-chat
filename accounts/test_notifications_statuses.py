@@ -150,20 +150,28 @@ class StatusRulesTests(TestCase):
         self.media_override.disable()
         self.temp_media.cleanup()
 
+
     def test_status_accepts_two_hundred_characters(self):
         response = self.client.post(
             reverse("create_status"),
-            {"text": "x" * 200},
+            {
+                "text": "x" * 200,
+                "media": make_png_file(),
+            },
         )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(Status.objects.filter(user=self.user).count(), 1)
-        self.assertEqual(Status.objects.get(user=self.user).text, "x" * 200)
+        status = Status.objects.get(user=self.user)
+        self.assertEqual(status.text, "x" * 200)
+        self.assertTrue(status.media)
 
     def test_status_rejects_more_than_two_hundred_characters(self):
         response = self.client.post(
             reverse("create_status"),
-            {"text": "x" * 201},
+            {
+                "text": "x" * 201,
+                "media": make_png_file(),
+            },
         )
 
         self.assertEqual(response.status_code, 302)
@@ -172,7 +180,10 @@ class StatusRulesTests(TestCase):
     def test_status_accepts_valid_png(self):
         response = self.client.post(
             reverse("create_status"),
-            {"text": "Photo de test", "media": make_png_file()},
+            {
+                "text": "Photo de test",
+                "media": make_png_file(),
+            },
         )
 
         self.assertEqual(response.status_code, 302)
@@ -180,24 +191,22 @@ class StatusRulesTests(TestCase):
         self.assertTrue(status.media)
         self.assertTrue(status.media.storage.exists(status.media.name))
 
-    def test_status_accepts_mp4_video(self):
-        # L'extension et la signature ISO BMFF sont contrôlées par la vue.
-        valid_mp4_header = b"\x00\x00\x00\x18ftypisom"
+    def test_status_rejects_mp4_video(self):
+        # Les stories acceptent uniquement les images.
         video = SimpleUploadedFile(
             "clip.mp4",
-            valid_mp4_header,
+            b"\x00\x00\x00\x18ftypisom",
             content_type="video/mp4",
         )
 
         response = self.client.post(
             reverse("create_status"),
-            {"text": "Vidéo de test", "media": video},
+            {"text": "Video de test", "media": video},
         )
 
         self.assertEqual(response.status_code, 302)
-        status = Status.objects.get(user=self.user)
-        self.assertTrue(status.media)
-        self.assertTrue(status.media.name.lower().endswith(".mp4"))
+        self.assertFalse(Status.objects.filter(user=self.user).exists())
+
 
     def test_status_rejects_video_with_invalid_signature(self):
         video = SimpleUploadedFile(

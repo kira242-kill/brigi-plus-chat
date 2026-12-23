@@ -10,6 +10,7 @@ import mimetypes
 import re
 import math
 
+import csv
 
 from django.http import (
     FileResponse,
@@ -35,6 +36,7 @@ from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.views.decorators.http import require_POST, require_GET
 from django.contrib import messages
+from django.contrib.sessions.models import Session
 from django.db.models import Count, Sum, Q, Exists, OuterRef, Value, BooleanField, Case, When, F, FloatField, ExpressionWrapper
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -45,7 +47,7 @@ from .models import (
     Profile, Article, ArticleImage, ArticleView, ArticleFeedback, ArticleEngagement, FeedPreference, Comment, Like, CommentLike, ConversationSetting,
     Share, Friendship, Follow, ChatGroup, GroupMembership, GroupInvitation,
     Message, MessageRead, ConversationState, MessageHiddenForUser, Status, Notification,
-    SupportMessage, ContentReport, ActivitySession, Hashtag, StatusView, ArticleHashtag
+    SupportMessage, ContentReport, ActivitySession, Hashtag, StatusView, ArticleHashtag, AuditLog, SiteSetting
 )
 
 from PIL import Image as PILImage, UnidentifiedImageError
@@ -63,6 +65,19 @@ MAX_IMAGE_TOTAL_SIZE = 8 * 1024 * 1024  # 8 Mo cumulés pour la galerie
 MAX_IMAGES_PER_ARTICLE = 4
 MAX_ARTICLE_TEXT_LENGTH = 2000
 MAX_VIDEO_SIZE = 50 * 1024 * 1024      # 50 Mo
+
+
+# ==========================================================
+# LIMITES DES PIÈCES JOINTES DE LA MESSAGERIE
+# ==========================================================
+
+MAX_MESSAGE_ATTACHMENT_SIZE = 50 * 1024 * 1024  # 50 Mo
+
+ALLOWED_MESSAGE_DOCUMENTS = {
+    '.pdf', '.doc', '.docx',
+    '.xls', '.xlsx', '.ppt', '.pptx',
+    '.txt', '.csv', '.zip',
+}
 
 ALLOWED_IMAGE_FORMATS = {
     '.jpg': 'JPEG',
@@ -118,14 +133,31 @@ def user_is_admin(user):
         user.is_authenticated
         and user.is_active
         and user.is_staff
-        and user.is_superuser
     )
 
 
 def user_is_suspended(user):
-    # Vérifie si le profil de l'utilisateur est suspendu.
-    profile, created = Profile.objects.get_or_create(user=user)
-    return profile.is_suspended
+    """
+    Vérifie si le compte possède un profil suspendu,
+    sans créer automatiquement un profil manquant.
+    """
+
+    # Un utilisateur non authentifié ne possède pas
+    # de statut de suspension à vérifier ici.
+    if not user.is_authenticated:
+        return False
+
+    # Recherche uniquement le statut de suspension.
+    # Aucun profil n'est créé si celui-ci n'existe pas.
+    is_suspended = Profile.objects.filter(
+        user=user
+    ).values_list(
+        'is_suspended',
+        flat=True
+    ).first()
+
+    # Un profil absent est considéré comme non suspendu.
+    return bool(is_suspended)
 
 
 def article_is_visible_to_user(article, user):
@@ -190,7 +222,7 @@ def admin_login_view(request):
             user is not None
             and user.is_active
             and user.is_staff
-            and user.is_superuser
+
         ):
 
             if user_is_suspended(user):
@@ -806,9 +838,6 @@ def track_article_engagement(request, article_id):
     return JsonResponse({'ok': True, 'recorded': True})
 
 
-# ==========================================================
-# ACCUEIL PUBLIC : TOUT LE MONDE PEUT VOIR LES PUBLICATIONS
-# ==========================================================
 
 # ==========================================================
 # ACCUEIL PUBLIC DE BRIGI + CHAT
@@ -816,17 +845,40 @@ def track_article_engagement(request, article_id):
 
 def home_view(request):
 
+    # ==================================================
+    # CONFIGURATION DES FILTRES DU FIL
+    # ==================================================
+
     feed_mode = 'personalized'
+
+    # Filtre principal : toutes les publications ou abonnements.
     feed_scope = request.GET.get('scope', 'all').strip().lower()
+
     if feed_scope not in {'all', 'following'}:
         feed_scope = 'all'
 
+    # Filtre secondaire : tout, images ou vidéos.
+    media_type = request.GET.get('media_type', 'all').strip().lower()
+
+    if media_type not in {'all', 'images', 'videos'}:
+        media_type = 'all'
+
+    # ==================================================
+    # PRÉFÉRENCES DU FIL DE L'UTILISATEUR
+    # ==================================================
+
     if request.user.is_authenticated:
+
         preference, _ = FeedPreference.objects.get_or_create(
             user=request.user,
             defaults={'feed_mode': 'personalized'}
         )
+
         feed_mode = preference.feed_mode
+
+    # ==================================================
+    # RÉCUPÉRATION DES PUBLICATIONS PUBLIQUES
+    # ==================================================
 
     articles = Article.objects.filter(
         is_published=True,
@@ -843,6 +895,34 @@ def home_view(request):
         total_views=Count('views', distinct=True),
         total_shares=Count('shares', distinct=True)
     )
+
+    # ==================================================
+    # FILTRE PAR TYPE DE CONTENU
+    # ==================================================
+
+    if media_type == 'images':
+
+        # Publications contenant une image principale
+        # ou au moins une image dans leur galerie.
+        articles = articles.filter(
+            (
+                Q(image__isnull=False) & ~Q(image='')
+            ) |
+            Q(gallery_images__isnull=False)
+        ).distinct()
+
+    elif media_type == 'videos':
+
+        # Publications contenant une vidéo.
+        articles = articles.filter(
+            video__isnull=False
+        ).exclude(
+            video=''
+        )
+
+    # ==================================================
+    # UTILISATEUR CONNECTÉ
+    # ==================================================
 
     if request.user.is_authenticated:
 
@@ -861,17 +941,24 @@ def home_view(request):
             )
         )
 
+        # Filtrer les publications des personnes suivies.
         if feed_scope == 'following':
+
             followed_ids = Follow.objects.filter(
                 follower=request.user
             ).values_list('followed_id', flat=True)
-            articles = articles.filter(author_id__in=followed_ids)
+
+            articles = articles.filter(
+                author_id__in=followed_ids
+            )
 
         # ==================================================
         # STORIES DES UTILISATEURS SUIVIS
         # ==================================================
 
-        visible_user_ids = get_status_visible_user_ids(request.user)
+        visible_user_ids = get_status_visible_user_ids(
+            request.user
+        )
 
         status_now = timezone.now()
 
@@ -906,54 +993,117 @@ def home_view(request):
 
             # Conserver la story la plus récente de chaque membre.
             if status.user_id not in statuses_by_user:
+
                 status.has_unseen = False
+
                 statuses_by_user[status.user_id] = status
 
             # L'anneau reste non consulté si au moins une story
             # active de ce membre n'a pas encore été vue.
             if not status.is_viewed:
+
                 statuses_by_user[status.user_id].has_unseen = True
 
         statuses = list(statuses_by_user.values())
 
+    # ==================================================
+    # VISITEUR NON CONNECTÉ
+    # ==================================================
+
     else:
+
         articles = articles.annotate(
-            user_liked=Value(False, output_field=BooleanField()),
-            is_following_author=Value(False, output_field=BooleanField())
+            user_liked=Value(
+                False,
+                output_field=BooleanField()
+            ),
+            is_following_author=Value(
+                False,
+                output_field=BooleanField()
+            )
         )
+
         statuses = []
         own_status = None
+
+        # Un visiteur ne peut pas consulter le fil Abonnements.
         if feed_scope == 'following':
             articles = articles.none()
 
+    # ==================================================
+    # TRI DES PUBLICATIONS
+    # ==================================================
+
     now = timezone.now()
+
     if (
         request.user.is_authenticated
         and feed_scope == 'all'
         and feed_mode == 'personalized'
     ):
-        articles = build_personalized_feed(articles, request.user, now)
+
+        articles = build_personalized_feed(
+            articles,
+            request.user,
+            now
+        )
+
     else:
-        # Le fil Abonnements reste chronologique pour suivre les nouveautés.
+
+        # Le fil Abonnements reste chronologique.
         articles = articles.order_by('-created_at')
 
-    # Le fil est paginé à dix publications, quel que soit le mode de tri.
-    paginator = Paginator(articles, 10)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    # ==================================================
+    # SÉPARATION DES VIDÉOS ET PUBLICATIONS CLASSIQUES
+    # ==================================================
 
-    # Toutes les données nécessaires au fil d'actualité.
+    # Le classement personnalisé est déjà terminé.
+    # On conserve donc son ordre avant de séparer les contenus.
+
+    articles = list(articles)
+
+    video_articles = [
+        article for article in articles
+        if article.video
+    ]
+
+    regular_articles = [
+        article for article in articles
+        if not article.video
+    ]
+
+    # ==================================================
+    # PAGINATION DES PUBLICATIONS CLASSIQUES
+    # ==================================================
+
+    # Les vidéos ne consomment plus les places de pagination.
+    paginator = Paginator(regular_articles, 10)
+
+    page_obj = paginator.get_page(
+        request.GET.get('page')
+    )
+
+    # ==================================================
+    # CONTEXTE TRANSMIS AU TEMPLATE
+    # ==================================================
+
     context = {
         'articles': page_obj,
         'page_obj': page_obj,
+        'video_articles': video_articles,
         'statuses': statuses,
         'own_status': own_status,
         'feed_mode': feed_mode,
         'feed_scope': feed_scope,
+        'media_type': media_type,
     }
 
-    # Si la requête vient de notre navigation AJAX,
-    # on renvoie uniquement le contenu du fil.
+    # ==================================================
+    # RÉPONSE AJAX
+    # ==================================================
+
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+
         html = render_to_string(
             'accounts/_feed_content.html',
             context,
@@ -964,11 +1114,19 @@ def home_view(request):
             'ok': True,
             'html': html,
             'scope': feed_scope,
+            'media_type': media_type,
             'page': page_obj.number,
         })
 
-    # Sinon, on conserve le chargement normal de la page.
-    return render(request, 'accounts/accueil.html', context)
+    # ==================================================
+    # CHARGEMENT NORMAL DE LA PAGE
+    # ==================================================
+
+    return render(
+        request,
+        'accounts/accueil.html',
+        context
+    )
 
 
 @login_required
@@ -1185,6 +1343,19 @@ def login_view(request):
 # ==========================================================
 
 def password_reset_request(request):
+
+    # Récupération de la configuration générale du site.
+    config, created = SiteSetting.objects.get_or_create(
+        singleton_key=True
+    )
+
+    # Bloque la récupération si elle est désactivée.
+    if not config.password_recovery_enabled:
+        return render(
+            request,
+            'accounts/password_reset_form.html',
+            {'recovery_enabled': False}
+        )
     if request.method == 'POST':
         email = request.POST.get('email', '').strip()
         user = User.objects.filter(email__iexact=email, is_active=True).exclude(email='').first()
@@ -1219,7 +1390,7 @@ def password_reset_request(request):
 
         return redirect('password_reset_done')
 
-    return render(request, 'accounts/password_reset_form.html')
+        return render(request, 'accounts/password_reset_form.html', {'recovery_enabled': True})
 
 
 def password_reset_done(request):
@@ -1439,16 +1610,7 @@ def edit_article(request, article_id):
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         content = request.POST.get('content', '').strip()
-            # Le cahier des charges limite les commentaires à 1 000 caractères.
-        if len(content) > 1000:
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                return JsonResponse({
-                    'success': False,
-                    'error': 'Un commentaire ne peut pas dépasser 1 000 caractères.'
-                }, status=400)
 
-            messages.error(request, "Un commentaire ne peut pas dépasser 1 000 caractères.")
-            return redirect('article_detail', article_id=article.id)
         visibility = request.POST.get('visibility', article.visibility).strip()
         allow_download = request.POST.get('allow_download') == 'on'
         allow_repost = request.POST.get('allow_repost') == 'on'
@@ -1773,7 +1935,7 @@ def article_detail(request, article_id):
         parent__isnull=True
     ).select_related(
         'user'
-    ).order_by('-created_at')
+    ).order_by('created_at', 'id')
 
     # Données affichées sur la page de détail.
     is_liked = False
@@ -1805,7 +1967,7 @@ def comment_list_json(request, article, focus_comment_id=None):
     # Renvoie uniquement la liste actualisée des commentaires pour AJAX.
     comments = article.comments.filter(
         parent__isnull=True
-    ).select_related('user').order_by('-created_at')
+    ).select_related('user').order_by('created_at', 'id')
 
     liked_comment_ids = []
     if request.user.is_authenticated:
@@ -2206,23 +2368,45 @@ def share_article(request, article_id):
 
     article = get_visible_article(request, article_id)
 
-    # Une publication « Moi uniquement » ne peut jamais être repartagée.
-    if article.visibility != 'public':
-        return HttpResponseForbidden("Cette publication est réservée à son auteur.")
+    # Vérifie si la requête provient de JavaScript.
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
 
-    # Refuse le partage si l'auteur ne l'a pas autorisé.
-    if not article.allow_repost:
-        return HttpResponseForbidden("L'auteur n'autorise pas le repartage de cette publication.")
+    # Vérifie les autorisations de partage.
+    if article.visibility != "public" or not article.allow_repost:
 
-    # Enregistre le partage autorisé.
-    Share.objects.get_or_create(
+        message = "Le partage de cette publication n'est pas autorisé."
+
+        if is_ajax:
+            return JsonResponse({
+                "success": False,
+                "message": message
+            }, status=403)
+
+        return HttpResponseForbidden(message)
+
+    # Évite les doublons de partage.
+    share, created = Share.objects.get_or_create(
         article=article,
         user=request.user
     )
 
+    # Réponse AJAX sans rechargement de page.
+    if is_ajax:
+        return JsonResponse({
+            "success": True,
+            "created": created,
+            "total_shares": Share.objects.filter(article=article).count(),
+            "message": (
+                "Publication partagée."
+                if created
+                else "Publication déjà partagée."
+            )
+        })
+
+    # Comportement classique sans JavaScript.
     messages.success(request, "Publication partagée.")
 
-    return redirect('article_detail', article_id=article.id)
+    return redirect("article_detail", article_id=article.id)
 
 
 # ==========================================================
@@ -2633,6 +2817,7 @@ def download_profile_photo(request, username):
 # ==========================================================
 
 @login_required
+@active_account_required
 def my_profile(request):
 
     track_activity(request.user)
@@ -2678,7 +2863,67 @@ def my_profile(request):
                 )
                 return redirect('my_profile')
 
-        photo = request.FILES.get('photo')
+
+    photo = request.FILES.get('photo')
+
+    # Vérifie la nouvelle photo de profil avant toute modification.
+    if photo:
+        extension = (
+            '.' + photo.name.rsplit('.', 1)[-1].lower()
+            if '.' in photo.name else ''
+        )
+
+        expected_format = ALLOWED_IMAGE_FORMATS.get(extension)
+
+        if not expected_format:
+            messages.error(
+                request,
+                "Format d'image non autorisé. Utilise JPG, JPEG, PNG ou WebP."
+            )
+            return redirect('my_profile')
+
+        if photo.size > MAX_IMAGE_TOTAL_SIZE:
+            messages.error(
+                request,
+                "La photo de profil ne doit pas dépasser 8 Mo."
+            )
+            return redirect('my_profile')
+
+        try:
+            photo.seek(0)
+
+            with PILImage.open(photo) as opened_image:
+                if opened_image.format != expected_format:
+                    messages.error(
+                        request,
+                        "Le contenu du fichier ne correspond pas à son extension."
+                    )
+                    return redirect('my_profile')
+
+                if opened_image.width * opened_image.height > 40_000_000:
+                    messages.error(
+                        request,
+                        "Les dimensions de la photo sont trop importantes."
+                    )
+                    return redirect('my_profile')
+
+                opened_image.verify()
+
+        except (
+            UnidentifiedImageError,
+            OSError,
+            ValueError,
+            SyntaxError,
+            PILImage.DecompressionBombError
+        ):
+            messages.error(
+                request,
+                "La photo envoyée est invalide ou endommagée."
+            )
+            return redirect('my_profile')
+
+        finally:
+            photo.seek(0)
 
         # Paramètres de confidentialité et de téléchargement.
         allow_photo_download = (
@@ -2724,6 +2969,7 @@ def my_profile(request):
 # ==========================================================
 
 @login_required
+@active_account_required
 @require_POST
 def change_theme(request):
     """Enregistre la palette sans recharger la page lorsqu'AJAX est utilisé."""
@@ -2757,6 +3003,7 @@ def change_theme(request):
 # ==========================================================
 
 @login_required
+@active_account_required
 @require_POST
 def change_theme_mode(request):
     """Enregistre le mode clair/sombre et répond sans navigation en AJAX."""
@@ -2902,9 +3149,9 @@ def public_profile(request, username):
         expires_at__gt=timezone.now()
     ).order_by('-created_at')
 
-    # Identifier le type de média pour l'affichage.
-    for status in profile_statuses:
 
+    # Identifier uniquement les images des stories.
+    for status in profile_statuses:
         status.media_kind = ''
 
         if status.media:
@@ -3033,98 +3280,66 @@ def profile_following(request, username):
         }
     )
 
+
 # ==========================================================
 # VALIDATION DU MÉDIA D'UN STATUT
 # ==========================================================
 
 def validate_status_media(media):
-    """Valide le vrai format du fichier avant son enregistrement."""
+    """Valide une image de statut avant son enregistrement."""
 
+    # Vérifie l'extension du fichier.
     extension = (
         '.' + media.name.rsplit('.', 1)[-1].lower()
         if '.' in media.name else ''
     )
 
-    # ------------------------------------------------------
-    # PHOTOS : JPG, JPEG et PNG — maximum 2 Mo
-    # ------------------------------------------------------
+    expected_format = ALLOWED_STATUS_IMAGE_FORMATS.get(extension)
 
-    if extension in ALLOWED_STATUS_IMAGE_FORMATS:
+    # Refuse tous les formats autres que JPG, JPEG et PNG.
+    if not expected_format:
+        return (
+            "Format non autorisé. Utilise une image JPG, JPEG ou PNG."
+        )
 
-        if media.size > MAX_STATUS_IMAGE_SIZE:
-            return "La photo du statut ne doit pas dépasser 2 Mo."
+    # Vérifie la taille maximale de 2 Mo.
+    if media.size > MAX_STATUS_IMAGE_SIZE:
+        return "L'image du statut ne doit pas dépasser 2 Mo."
 
-        expected_format = ALLOWED_STATUS_IMAGE_FORMATS[extension]
-        validation_error = None
-
-        try:
-            media.seek(0)
-
-            with PILImage.open(media) as opened_image:
-
-                if opened_image.format != expected_format:
-                    validation_error = (
-                        "Le contenu de l'image ne correspond pas "
-                        "à son extension."
-                    )
-
-                elif opened_image.width * opened_image.height > 40_000_000:
-                    validation_error = (
-                        "Les dimensions de cette image sont trop importantes."
-                    )
-
-                else:
-                    opened_image.verify()
-
-        except (
-            UnidentifiedImageError,
-            OSError,
-            ValueError,
-            SyntaxError,
-            PILImage.DecompressionBombError
-        ):
-            validation_error = (
-                "Le fichier image est invalide ou endommagé."
-            )
-
-        finally:
-            media.seek(0)
-
-        return validation_error
-
-    # ------------------------------------------------------
-    # VIDÉOS : MP4, WEBM et MOV — maximum 50 Mo
-    # ------------------------------------------------------
-
-    if extension in ALLOWED_VIDEO_EXTENSIONS:
-
-        if media.size > MAX_VIDEO_SIZE:
-            return "La vidéo du statut ne doit pas dépasser 50 Mo."
-
-        media.seek(0)
-        header = media.read(12)
+    try:
         media.seek(0)
 
-        if extension == '.webm':
-            valid_signature = header.startswith(b'\x1A\x45\xDF\xA3')
-        else:
-            valid_signature = (
-                len(header) >= 12
-                and header[4:8] == b'ftyp'
-            )
+        # Vérifie le véritable format de l'image.
+        with PILImage.open(media) as opened_image:
 
-        if not valid_signature:
-            return (
-                "Le fichier vidéo semble invalide ou ne correspond "
-                "pas à son extension."
-            )
+            if opened_image.format != expected_format:
+                return (
+                    "Le contenu de l'image ne correspond pas "
+                    "à son extension."
+                )
 
-        return None
+            # Limite les dimensions à 40 millions de pixels.
+            if opened_image.width * opened_image.height > 40_000_000:
+                return "Les dimensions de cette image sont trop importantes."
 
-    return (
-        "Format non autorisé. Utilise une image JPG, JPEG ou PNG, "
-        "ou une vidéo MP4, WebM ou MOV."
-    )
+            # Vérifie l'intégrité du fichier.
+            opened_image.verify()
+
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        SyntaxError,
+        PILImage.DecompressionBombError
+    ):
+        return "L'image est invalide ou endommagée."
+
+    finally:
+        media.seek(0)
+
+    return None
+
+
 
 
 # ==========================================================
@@ -3143,81 +3358,24 @@ def create_status(request):
     if not media:
         messages.error(
             request,
-            "Ajoute une image JPG ou PNG pour publier ton statut."
+            "Ajoute une image JPG, JPEG ou PNG pour publier ton statut."
         )
         return redirect('create_status')
 
-    # Vérifier la longueur de la légende.
-    if len(text) > 200:
+    # Vérifie la longueur de la légende.
+    if len(text) > MAX_STATUS_TEXT_LENGTH:
         messages.error(
             request,
             "La légende ne peut pas dépasser 200 caractères."
         )
         return redirect('create_status')
 
-    # ======================================================
-    # CONTRÔLE DE LA TAILLE ET DU FORMAT DE L'IMAGE
-    # ======================================================
+    # Valide l'image du statut avant son enregistrement.
+    media_error = validate_status_media(media)
 
-    MAX_STATUS_IMAGE_SIZE = 2 * 1024 * 1024
-
-    if media.size > MAX_STATUS_IMAGE_SIZE:
-        messages.error(
-            request,
-            "L'image ne doit pas dépasser 2 Mo."
-        )
+    if media_error:
+        messages.error(request, media_error)
         return redirect('create_status')
-
-    extension = (
-        '.' + media.name.rsplit('.', 1)[-1].lower()
-        if '.' in media.name else ''
-    )
-
-    allowed_formats = {
-        '.jpg': 'JPEG',
-        '.jpeg': 'JPEG',
-        '.png': 'PNG',
-    }
-
-    expected_format = allowed_formats.get(extension)
-
-    if not expected_format:
-        messages.error(
-            request,
-            "Format non autorisé. Utilise une image JPG ou PNG."
-        )
-        return redirect('create_status')
-
-    # Vérifier le véritable format du fichier avec Pillow.
-    try:
-        media.seek(0)
-
-        with PILImage.open(media) as opened_image:
-
-            if opened_image.format != expected_format:
-                messages.error(
-                    request,
-                    "Le contenu de l'image ne correspond pas à son extension."
-                )
-                return redirect('create_status')
-
-            opened_image.verify()
-
-    except (
-        UnidentifiedImageError,
-        OSError,
-        ValueError,
-        SyntaxError,
-        PILImage.DecompressionBombError
-    ):
-        messages.error(
-            request,
-            "L'image est invalide ou endommagée."
-        )
-        return redirect('create_status')
-
-    finally:
-        media.seek(0)
 
     # ======================================================
     # ENREGISTREMENT DU STATUT
@@ -3235,6 +3393,7 @@ def create_status(request):
     )
 
     return redirect('status_list')
+
 # ==========================================================
 # CONSULTER LES STATUTS DE SES CONTACTS
 # ==========================================================
@@ -3354,23 +3513,13 @@ def status_media(request, status_id):
         expires_at__gt=timezone.now()
     )
 
-    # Vérifier si le demandeur est le propriétaire du statut.
-    is_owner = (
-        request.user.is_authenticated
-        and request.user.pk == status.user_id
-    )
+    # Récupère les utilisateurs autorisés à consulter les stories.
+    visible_user_ids = get_status_visible_user_ids(request.user)
 
-    # Les autres visiteurs ne peuvent consulter que les stories
-    # des profils publics.
-    is_public_profile = Profile.objects.filter(
-        user_id=status.user_id,
-        is_public=True
-    ).exists()
-
-    if not is_owner and not is_public_profile:
-        return HttpResponseForbidden(
-            "Cette story appartient à un profil privé."
-        )
+    # Vérifie que le propriétaire de cette story
+    # appartient bien à la liste des utilisateurs autorisés.
+    if status.user_id not in visible_user_ids:
+        raise Http404("Story introuvable.")
 
     if not status.media:
         raise Http404("Ce statut ne possède aucun média.")
@@ -3494,7 +3643,7 @@ def respond_friend_request(request, request_id):
 
 @login_required
 def friends_view(request):
-    
+
     track_activity(request.user)
 
     friendships = Friendship.objects.filter(
@@ -3527,6 +3676,7 @@ def friends_view(request):
     })
 
 
+
 # ==========================================================
 # CRÉER UN GROUPE
 # ==========================================================
@@ -3537,28 +3687,117 @@ def create_group(request):
 
     if request.method == 'POST':
 
+        # Récupère les informations envoyées par le formulaire.
         name = request.POST.get('name', '').strip()
         description = request.POST.get('description', '').strip()
         photo = request.FILES.get('photo')
 
-        if name:
+        # Vérifie que le nom du groupe n'est pas vide.
+        if not name:
+            messages.error(
+                request,
+                "Le nom du groupe est obligatoire."
+            )
+            return redirect('create_group')
 
-            # Création du groupe.
-            group = ChatGroup.objects.create(
-                name=name,
-                description=description,
-                photo=photo,
-                creator=request.user
+        # Vérifie la longueur du nom du groupe.
+        if len(name) > 100:
+            messages.error(
+                request,
+                "Le nom du groupe ne peut pas dépasser 100 caractères."
+            )
+            return redirect('create_group')
+
+        # Vérifie la longueur de la description.
+        if len(description) > 500:
+            messages.error(
+                request,
+                "La description du groupe ne peut pas dépasser 500 caractères."
+            )
+            return redirect('create_group')
+
+        # Valide la photo du groupe avant sa création.
+        if photo:
+
+            extension = (
+                '.' + photo.name.rsplit('.', 1)[-1].lower()
+                if '.' in photo.name else ''
             )
 
-            # Le créateur devient administrateur du groupe.
-            GroupMembership.objects.create(
-                group=group,
-                user=request.user,
-                role='admin'
-            )
+            expected_format = ALLOWED_IMAGE_FORMATS.get(extension)
 
-            return redirect('group_detail', group_id=group.id)
+            # Vérifie l'extension autorisée.
+            if not expected_format:
+                messages.error(
+                    request,
+                    "Format d'image non autorisé. Utilise JPG, JPEG, PNG ou WebP."
+                )
+                return redirect('create_group')
+
+            # Vérifie la taille maximale.
+            if photo.size > MAX_IMAGE_TOTAL_SIZE:
+                messages.error(
+                    request,
+                    "La photo du groupe ne doit pas dépasser 8 Mo."
+                )
+                return redirect('create_group')
+
+            try:
+                photo.seek(0)
+
+                # Vérifie le contenu réel de l'image.
+                with PILImage.open(photo) as opened_image:
+
+                    if opened_image.format != expected_format:
+                        messages.error(
+                            request,
+                            "Le contenu du fichier ne correspond pas à son extension."
+                        )
+                        return redirect('create_group')
+
+                    # Limite les dimensions à 40 millions de pixels.
+                    if opened_image.width * opened_image.height > 40_000_000:
+                        messages.error(
+                            request,
+                            "Les dimensions de la photo sont trop importantes."
+                        )
+                        return redirect('create_group')
+
+                    # Vérifie l'intégrité de l'image.
+                    opened_image.verify()
+
+            except (
+                UnidentifiedImageError,
+                OSError,
+                ValueError,
+                SyntaxError,
+                PILImage.DecompressionBombError
+            ):
+                messages.error(
+                    request,
+                    "La photo envoyée est invalide ou endommagée."
+                )
+                return redirect('create_group')
+
+            finally:
+                photo.seek(0)
+
+        # Crée le groupe après validation des informations.
+        group = ChatGroup.objects.create(
+            name=name,
+            description=description,
+            photo=photo,
+            creator=request.user
+        )
+
+        # Le créateur devient administrateur du groupe.
+        GroupMembership.objects.create(
+            group=group,
+            user=request.user,
+            role='admin'
+        )
+
+        return redirect('group_detail', group_id=group.id)
 
     return render(request, 'accounts/create_group.html')
 
@@ -3819,12 +4058,114 @@ def purge_expired_messages(queryset):
         message.delete()
 
 
+# ==========================================================
+# VALIDATION DES PIÈCES JOINTES DE LA MESSAGERIE
+# ==========================================================
+
+def validate_message_attachment(attachment):
+    """Vérifie la taille, le format et le contenu d'une pièce jointe."""
+
+    if not attachment:
+        return None
+
+    # Vérifie la taille maximale.
+    if attachment.size > MAX_MESSAGE_ATTACHMENT_SIZE:
+        return "La pièce jointe ne doit pas dépasser 50 Mo."
+
+    extension = (
+        '.' + attachment.name.rsplit('.', 1)[-1].lower()
+        if '.' in attachment.name else ''
+    )
+
+    try:
+        attachment.seek(0)
+
+        # Vérifie les images avec Pillow.
+        if extension in ALLOWED_IMAGE_FORMATS:
+            expected_format = ALLOWED_IMAGE_FORMATS[extension]
+
+            with PILImage.open(attachment) as opened_image:
+                if opened_image.format != expected_format:
+                    return "Le contenu de l'image ne correspond pas à son extension."
+
+                if opened_image.width * opened_image.height > 40_000_000:
+                    return "Les dimensions de l'image sont trop importantes."
+
+                opened_image.verify()
+
+        # Vérifie les vidéos avec leur signature.
+        elif extension in ALLOWED_VIDEO_EXTENSIONS:
+            header = attachment.read(12)
+
+            if extension == '.webm':
+                valid_signature = header.startswith(b'\x1A\x45\xDF\xA3')
+            else:
+                valid_signature = (
+                    len(header) >= 12 and header[4:8] == b'ftyp'
+                )
+
+            if not valid_signature:
+                return "Le fichier vidéo est invalide."
+
+        # Vérifie les documents autorisés.
+        elif extension in ALLOWED_MESSAGE_DOCUMENTS:
+            header = attachment.read(8)
+
+            if extension == '.pdf' and not header.startswith(b'%PDF-'):
+                return "Le fichier PDF est invalide."
+
+            if extension == '.zip' and not header.startswith(b'PK'):
+                return "Le fichier ZIP est invalide."
+
+            if extension in {'.doc', '.xls', '.ppt'}:
+                if not header.startswith(b'\xD0\xCF\x11\xE0'):
+                    return "Le document Office est invalide."
+
+            if extension in {'.docx', '.xlsx', '.pptx'}:
+                if not header.startswith(b'PK'):
+                    return "Le document Office est invalide."
+
+            if extension in {'.txt', '.csv'}:
+                attachment.seek(0)
+                sample = attachment.read(8192)
+
+                if b'\x00' in sample:
+                    return "Le fichier texte ou CSV est invalide."
+
+        else:
+            return "Ce type de pièce jointe n'est pas autorisé."
+
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        SyntaxError,
+        PILImage.DecompressionBombError
+    ):
+        return "Le fichier envoyé est invalide ou endommagé."
+
+    finally:
+        attachment.seek(0)
+
+    return None
+
 def create_conversation_message(request, *, sender, recipient=None, group=None, setting):
     """Crée un message permanent ou éphémère selon les réglages du chat."""
+
     content = request.POST.get('content', '').strip()
     attachment = request.FILES.get('attachment')
+
+    # Refuse les messages totalement vides.
     if not content and not attachment:
         return None
+
+    # Vérifie la pièce jointe avant de créer le message.
+    if attachment:
+        attachment_error = validate_message_attachment(attachment)
+
+        if attachment_error:
+            messages.error(request, attachment_error)
+            return None
 
     duration = None
     start_mode = ''
@@ -4412,6 +4753,7 @@ def notification_list(request):
 # ==========================================================
 
 @login_required
+@active_account_required
 @require_POST
 def open_notification(request, notification_id):
 
@@ -4498,6 +4840,7 @@ def open_notification(request, notification_id):
 # ==========================================================
 
 @login_required
+@active_account_required
 @require_POST
 def mark_all_notifications_read(request):
 
@@ -4541,6 +4884,7 @@ def send_support_message(request):
 # ==========================================================
 
 @login_required
+@active_account_required
 def support_conversation(request):
 
     track_activity(request.user)
@@ -4665,13 +5009,33 @@ def admin_block_article(request, article_id):
 
     article = get_object_or_404(Article, id=article_id, visibility='public')
 
+        # Récupère et nettoie le motif du blocage.
+    reason = request.POST.get('reason', '').strip()
+
+    # Utilise un motif par défaut si le champ est vide.
+    if not reason:
+        reason = 'Publication bloquée par l’administration.'
+
+    # Vérifie la longueur maximale du motif.
+    if len(reason) > 1000:
+        messages.error(
+            request,
+            "Le motif de blocage ne doit pas dépasser 1 000 caractères."
+        )
+        return redirect('admin_dashboard')
+
+    # Bloque la publication et enregistre le motif.
     article.is_blocked = True
-    article.block_reason = request.POST.get(
-        'reason',
-        'Publication bloquée par l’administration.'
-    )
+    article.block_reason = reason
 
     article.save(update_fields=['is_blocked', 'block_reason'])
+
+    log_admin_action(
+        request.user,
+        'BLOCK_ARTICLE',
+        article,
+        f"Publication bloquée. Motif : {article.block_reason}"
+    )
 
     notify(
         article.author,
@@ -4682,6 +5046,276 @@ def admin_block_article(request, article_id):
     )
 
     return redirect('admin_dashboard')
+
+# ==========================================================
+# FONCTION : DÉBLOQUER UNE PUBLICATION
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+@require_POST
+def admin_unblock_article(request, article_id):
+    """Rétablit une publication précédemment bloquée."""
+
+    article = get_object_or_404(Article, id=article_id)
+
+    if not article.is_blocked:
+        messages.info(request, "Cette publication n'est pas bloquée.")
+        return redirect('admin_articles')
+
+    article.is_blocked = False
+    article.block_reason = ''
+
+    article.save(update_fields=['is_blocked', 'block_reason'])
+
+    log_admin_action(
+        request.user,
+        'UNBLOCK_ARTICLE',
+        article,
+        'Publication débloquée et rétablie.'
+    )
+
+    notify(
+        article.author,
+        request.user,
+        'moderation',
+        "Votre publication a été rétablie par l'administration.",
+        article
+    )
+
+    messages.success(request, "La publication a été débloquée.")
+
+    return redirect('admin_articles')
+
+# ==========================================================
+# FONCTION : ENREGISTRER UNE ACTION ADMINISTRATIVE
+# ==========================================================
+
+def log_admin_action(actor, action, target, details=''):
+    """
+    Enregistre une action sensible réalisée par un administrateur.
+    """
+
+    AuditLog.objects.create(
+        actor=actor,
+        action=action,
+        target_type=target.__class__.__name__,
+        target_id=str(target.pk),
+        target_label=str(target),
+        details=details
+    )
+
+
+# ==========================================================
+# ADMIN : INVALIDER LES SESSIONS D'UN UTILISATEUR
+# ==========================================================
+
+def invalidate_user_sessions(user):
+    """
+    Supprime toutes les sessions actives appartenant
+    à l'utilisateur indiqué.
+    """
+
+    active_sessions = Session.objects.filter(
+        expire_date__gt=timezone.now()
+    )
+
+    for session in active_sessions:
+        session_data = session.get_decoded()
+
+        if str(session_data.get('_auth_user_id')) == str(user.pk):
+            session.delete()
+
+
+# ==========================================================
+# ADMIN : DÉSACTIVER UN COMPTE UTILISATEUR
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+@require_POST
+def admin_deactivate_user(request, user_id):
+    """Désactive un compte et invalide ses sessions."""
+
+    target = get_object_or_404(User, id=user_id)
+
+    # Protection des comptes administrateurs et du compte connecté.
+    if target.is_staff or target.is_superuser or target == request.user:
+        messages.error(
+            request,
+            "La désactivation de ce compte n'est pas autorisée."
+        )
+        return redirect('admin_users')
+
+    if not target.is_active:
+        messages.info(request, "Ce compte est déjà désactivé.")
+        return redirect('admin_users')
+
+    target.is_active = False
+    target.save(update_fields=['is_active'])
+
+    # Déconnexion de toutes les sessions de cet utilisateur.
+    invalidate_user_sessions(target)
+
+    log_admin_action(
+        request.user,
+        'DEACTIVATE_USER',
+        target,
+        'Compte utilisateur désactivé et sessions invalidées.'
+    )
+
+    messages.success(
+        request,
+        f"Le compte de {target.username} a été désactivé."
+    )
+
+    return redirect('admin_users')
+
+
+# ==========================================================
+# PROMOTION D'UN UTILISATEUR AU RÔLE ADMINISTRATEUR
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+@require_POST
+def admin_promote_user(request, user_id):
+    """Accorde les droits administrateur Brigi + Chat."""
+
+    target = get_object_or_404(User, id=user_id)
+
+    # Empêche de modifier son propre rôle.
+    if target == request.user:
+        messages.error(
+            request,
+            "Tu ne peux pas modifier ton propre rôle."
+        )
+        return redirect('admin_users')
+
+    # Empêche de promouvoir un compte désactivé.
+    if not target.is_active:
+        messages.error(
+            request,
+            "Impossible de promouvoir un compte désactivé."
+        )
+        return redirect('admin_users')
+
+    # Évite une promotion inutile d'un compte déjà privilégié.
+    if target.is_staff or target.is_superuser:
+        messages.info(
+            request,
+            "Cet utilisateur possède déjà des droits administrateur."
+        )
+        return redirect('admin_users')
+
+    # Accorde uniquement les droits nécessaires
+    # à l'administration personnalisée de Brigi + Chat.
+    target.is_staff = True
+
+    # Enregistre réellement le changement en base de données.
+    target.save(update_fields=['is_staff'])
+
+    # Conserve une trace de cette opération.
+    log_admin_action(
+        request.user,
+        'PROMOTE_ADMIN',
+        target,
+        'Utilisateur promu au rôle administrateur Brigi + Chat.'
+    )
+
+    messages.success(
+        request,
+        f"{target.username} possède maintenant les droits administrateur."
+    )
+
+    return redirect('admin_users')
+
+
+# ==========================================================
+# ADMIN : SUPPRIMER UN COMPTE UTILISATEUR
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+@require_POST
+def admin_delete_user(request, user_id):
+    """Supprime définitivement un compte utilisateur."""
+
+    target = get_object_or_404(User, id=user_id)
+
+    # Protection des comptes administrateurs et du compte connecté.
+    if target.is_staff or target.is_superuser or target == request.user:
+        messages.error(
+            request,
+            "La suppression de ce compte n'est pas autorisée."
+        )
+        return redirect('admin_users')
+
+    username = target.username
+
+    # Enregistre l'action avant la suppression du compte.
+    log_admin_action(
+        request.user,
+        'DELETE_USER',
+        target,
+        f"Suppression définitive du compte {username}."
+    )
+
+    # Invalide les sessions avant la suppression.
+    invalidate_user_sessions(target)
+
+    # Supprime le compte et les données liées selon les relations définies.
+    target.delete()
+
+    messages.success(
+        request,
+        f"Le compte {username} a été supprimé définitivement."
+    )
+
+    return redirect('admin_users')
+
+# ==========================================================
+# ADMIN : RÉACTIVER UN COMPTE DÉSACTIVÉ
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+@require_POST
+def admin_reactivate_user(request, user_id):
+    """Réactive un compte précédemment désactivé."""
+
+    target = get_object_or_404(User, id=user_id)
+
+    # Protection des comptes administrateurs et du compte connecté.
+    if target.is_staff or target.is_superuser or target == request.user:
+        messages.error(
+            request,
+            "La réactivation de ce compte n'est pas autorisée."
+        )
+        return redirect('admin_users')
+
+    if target.is_active:
+        messages.info(request, "Ce compte est déjà actif.")
+        return redirect('admin_users')
+
+    # Réactive le compte utilisateur.
+    target.is_active = True
+    target.save(update_fields=['is_active'])
+
+    # Enregistre la réactivation dans le journal d'audit.
+    log_admin_action(
+        request.user,
+        'REACTIVATE_USER',
+        target,
+        'Compte utilisateur réactivé par l’administration.'
+    )
+
+    messages.success(
+        request,
+        f"Le compte de {target.username} a été réactivé."
+    )
+
+    return redirect('admin_users')
 
 
 # ==========================================================
@@ -4695,8 +5329,13 @@ def admin_suspend_user(request, user_id):
 
     target = get_object_or_404(User, id=user_id)
 
-    # Empêche de suspendre un autre administrateur.
-    if target.is_staff or target == request.user:
+    # Empêche de suspendre un administrateur,
+    # un superutilisateur ou son propre compte.
+    if (
+        target.is_staff
+        or target.is_superuser
+        or target == request.user
+    ):
         return HttpResponseForbidden("Action interdite sur ce compte.")
 
     profile, created = Profile.objects.get_or_create(user=target)
@@ -4714,6 +5353,13 @@ def admin_suspend_user(request, user_id):
     profile.suspension_reason = request.POST.get('reason', '').strip()
 
     profile.save()
+
+    log_admin_action(
+        request.user,
+        'SUSPEND_USER',
+        target,
+        f"Durée : {days} jour(s). Motif : {profile.suspension_reason}"
+    )
 
     notify(
         target,
@@ -4744,6 +5390,12 @@ def admin_unsuspend_user(request, user_id):
     profile.suspension_reason = ''
     profile.save(update_fields=['suspended_until', 'suspension_reason'])
 
+    log_admin_action(
+        request.user,
+        'UNSUSPEND_USER',
+        user,
+        'Suspension temporaire levée.'
+    )
     messages.success(
         request,
         f"Le compte de {user.username} a été réactivé."
@@ -4771,6 +5423,13 @@ def admin_warn_user(request, user_id):
             request.user,
             'warning',
             f"Avertissement de l'administration : {reason}"
+        )
+
+        log_admin_action(
+            request.user,
+            'WARN_USER',
+            target,
+            f"Avertissement envoyé. Motif : {reason}"
         )
 
     return redirect('admin_dashboard')
@@ -4807,15 +5466,11 @@ def admin_reply_support(request, user_id):
 @user_passes_test(user_is_admin, login_url='admin_login')
 def admin_reports(request):
     """
-    Affiche les signalements dans l'administration.
-    Permet de filtrer les signalements en attente, traités ou tous.
+    Affiche les signalements avec leurs trois statuts.
     """
 
-    # Récupère le filtre demandé.
-    status_filter = request.GET.get('status', 'open')
+    status_filter = request.GET.get('status', 'pending')
 
-    # Récupère tous les signalements, y compris ceux qui
-    # concernent des contenus devenus privés ou bloqués.
     reports = ContentReport.objects.select_related(
         'reporter',
         'article',
@@ -4826,17 +5481,11 @@ def admin_reports(request):
         'profile__user'
     ).order_by('-created_at')
 
-    # Applique le filtre de statut.
-    if status_filter == 'open':
-        reports = reports.filter(is_resolved=False)
-
-    elif status_filter == 'resolved':
-        reports = reports.filter(is_resolved=True)
-
+    if status_filter in ('pending', 'resolved', 'rejected'):
+        reports = reports.filter(status=status_filter)
     else:
         status_filter = 'all'
 
-    # Affiche 20 signalements par page.
     paginator = Paginator(reports, 20)
     page_obj = paginator.get_page(request.GET.get('page'))
 
@@ -4846,27 +5495,88 @@ def admin_reports(request):
     })
 
 
+
 # ==========================================================
-# ADMIN : MARQUER UN SIGNALEMENT COMME TRAITÉ
+# ADMIN : TRAITER OU REJETER UN SIGNALEMENT
 # ==========================================================
 
 @login_required(login_url='admin_login')
 @user_passes_test(user_is_admin, login_url='admin_login')
 @require_POST
 def admin_resolve_report(request, report_id):
-    """Marque un signalement comme traité."""
+    """Traite ou rejette un signalement."""
 
-    # L'administrateur doit pouvoir traiter tous les signalements,
-    # même si le contenu concerné est devenu privé ou bloqué.
-    report = get_object_or_404(
-        ContentReport,
-        id=report_id
+    # Récupère le signalement demandé.
+    report = get_object_or_404(ContentReport, id=report_id)
+
+    # Empêche de traiter plusieurs fois un signalement fermé.
+    if report.status != 'pending':
+        messages.info(
+            request,
+            "Ce signalement a déjà été traité."
+        )
+        return redirect('admin_reports')
+
+    # Récupère et valide l'action demandée.
+    action = request.POST.get('action', 'resolved').strip()
+
+    if action not in ('resolved', 'rejected'):
+        messages.error(
+            request,
+            "Action de modération invalide."
+        )
+        return redirect('admin_reports')
+
+    # Récupère la note interne de modération.
+    moderation_note = request.POST.get(
+        'moderation_note',
+        ''
+    ).strip()
+
+    # Limite la note à 2 000 caractères.
+    if len(moderation_note) > 2000:
+        messages.error(
+            request,
+            "La note de modération ne peut pas dépasser 2 000 caractères."
+        )
+        return redirect('admin_reports')
+
+    # Met à jour le statut du signalement.
+    report.status = action
+
+    # Maintient la compatibilité avec l'ancien indicateur.
+    # Un signalement traité ou rejeté n'est plus en attente.
+    report.is_resolved = True
+
+    # Enregistre la note interne de l'administrateur.
+    report.moderation_note = moderation_note
+
+    # Sauvegarde uniquement les champs modifiés.
+    report.save(update_fields=[
+        'status',
+        'is_resolved',
+        'moderation_note',
+    ])
+
+    # Enregistre la décision dans le journal d'audit.
+    log_admin_action(
+        request.user,
+        'RESOLVE_REPORT' if action == 'resolved' else 'REJECT_REPORT',
+        report,
+        f"Signalement {action}. Note : {moderation_note}"
     )
 
-    report.is_resolved = True
-    report.save(update_fields=['is_resolved'])
-
-    messages.success(request, "Le signalement a été marqué comme traité.")
+    # Informe l'administrateur du résultat.
+    if action == 'resolved':
+        messages.success(
+            request,
+            "Le signalement a été marqué comme traité."
+        )
+    else:
+        messages.success(
+            request,
+            "Le signalement a été rejeté."
+        )
 
     return redirect('admin_reports')
 
@@ -5025,7 +5735,72 @@ def report_profile(request, username):
     return redirect('public_profile', username=username)
 
 
+# ==========================================================
+# ADMIN : FICHE DÉTAILLÉE D'UN UTILISATEUR
+# ==========================================================
 
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+def admin_user_detail(request, user_id):
+    """
+    Affiche les informations administratives d'un membre :
+    profil, publications, commentaires et signalements.
+    """
+
+    target = get_object_or_404(
+        User.objects.select_related('profile'),
+        id=user_id
+    )
+
+    # Publications créées par cet utilisateur.
+    articles = Article.objects.filter(
+        author=target
+    ).order_by('-created_at')
+
+    # Commentaires créés par cet utilisateur.
+    comments = Comment.objects.filter(
+        user=target
+    ).select_related(
+        'article'
+    ).order_by('-created_at')
+
+    # Signalements reçus concernant son profil.
+    profile_reports = ContentReport.objects.filter(
+        profile__user=target
+    ).select_related(
+        'reporter'
+    ).order_by('-created_at')
+
+    # Signalements concernant ses publications.
+    article_reports = ContentReport.objects.filter(
+        article__author=target
+    ).select_related(
+        'reporter',
+        'article'
+    ).order_by('-created_at')
+
+    # Signalements concernant les commentaires de cet utilisateur.
+    comment_reports = ContentReport.objects.filter(
+        comment__user=target
+    ).select_related(
+        'reporter',
+        'comment',
+        'article'
+    ).order_by('-created_at')
+
+    return render(
+        request,
+        'accounts/admin_user_detail.html',
+        {
+            'target_user': target,
+            'target_profile': target.profile,
+            'articles': articles,
+            'comments': comments,
+            'profile_reports': profile_reports,
+            'article_reports': article_reports,
+            'comment_reports': comment_reports,
+        }
+    )
 
 # ==========================================================
 # ADMINISTRATION : GESTION DES UTILISATEURS
@@ -5065,6 +5840,291 @@ def admin_users(request):
         'page_obj': page_obj,
         'search_query': search_query,
     })
+
+# ==========================================================
+# ADMINISTRATION : PARAMÈTRES GÉNÉRAUX
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+def admin_settings(request):
+
+    # Récupère la configuration ou la crée si elle n'existe pas.
+    config, created = SiteSetting.objects.get_or_create(
+        singleton_key=True
+    )
+
+    if request.method == 'POST':
+
+        # Vérifie la valeur transmise par le formulaire.
+        action = request.POST.get('password_recovery', '')
+
+        if action not in ('enable', 'disable'):
+            messages.error(request, "Action invalide.")
+            return redirect('admin_settings')
+
+        new_value = action == 'enable'
+
+        # Enregistre uniquement si le réglage a changé.
+        if config.password_recovery_enabled != new_value:
+
+            config.password_recovery_enabled = new_value
+            config.save()
+
+            state = "activée" if new_value else "désactivée"
+
+            log_admin_action(
+                request.user,
+                'UPDATE_SITE_SETTINGS',
+                config,
+                f"Récupération du mot de passe {state}."
+            )
+
+            messages.success(
+                request,
+                f"Récupération du mot de passe {state}."
+            )
+
+        return redirect('admin_settings')
+
+    return render(
+        request,
+        'accounts/admin_settings.html',
+        {'config': config}
+    )
+
+# ==========================================================
+# ADMINISTRATION : JOURNAL DES ACTIONS
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+def admin_audit_logs(request):
+    """Affiche le journal des actions administratives."""
+
+    search_query = request.GET.get('q', '').strip()
+
+    logs = AuditLog.objects.select_related(
+        'actor'
+    ).order_by('-created_at')
+
+    # Recherche dans les actions, les administrateurs et les cibles.
+    if search_query:
+        logs = logs.filter(
+            Q(action__icontains=search_query)
+            | Q(target_type__icontains=search_query)
+            | Q(target_id__icontains=search_query)
+            | Q(target_label__icontains=search_query)
+            | Q(details__icontains=search_query)
+            | Q(actor__username__icontains=search_query)
+        )
+
+    # Pagination : 20 événements par page.
+    paginator = Paginator(logs, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'accounts/admin_audit_logs.html',
+        {
+            'page_obj': page_obj,
+            'query': search_query,
+        }
+    )
+
+# ==========================================================
+# FONCTION : LISTE DES COMMENTAIRES À MODÉRER
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+def admin_comments(request):
+    """Affiche les commentaires pour la modération administrative."""
+
+    query = request.GET.get('q', '').strip()
+
+    comments = Comment.objects.select_related(
+        'user',
+        'article',
+        'article__author'
+    ).order_by('-created_at')
+
+    if query:
+        comments = comments.filter(
+            Q(content__icontains=query)
+            | Q(user__username__icontains=query)
+            | Q(article__title__icontains=query)
+        )
+
+    paginator = Paginator(comments, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'accounts/admin_comments.html',
+        {
+            'page_obj': page_obj,
+            'query': query,
+        }
+    )
+
+
+# ==========================================================
+# FONCTION : MODÉRER UN COMMENTAIRE
+# ==========================================================
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+@require_POST
+def admin_delete_comment(request, comment_id):
+    """Masque un commentaire par décision administrative."""
+
+    comment = get_object_or_404(Comment, id=comment_id)
+
+    if comment.is_deleted:
+        messages.info(request, "Ce commentaire est déjà supprimé.")
+        return redirect('admin_comments')
+
+    comment.is_deleted = True
+    comment.content = "Commentaire supprimé par la modération."
+
+    comment.save(update_fields=['is_deleted', 'content'])
+
+    log_admin_action(
+        request.user,
+        'MODERATE_COMMENT',
+        comment,
+        f"Commentaire masqué. Auteur : {comment.user.username}. "
+        f"Publication : {comment.article.title}."
+    )
+
+    messages.success(request, "Le commentaire a été modéré.")
+
+    return redirect('admin_comments')
+
+# ==========================================================
+# SÉCURISATION DES VALEURS EXPORTÉES EN CSV
+# ==========================================================
+
+def safe_csv_value(value):
+    """
+    Empêche l'interprétation des données utilisateur
+    comme des formules lors de l'ouverture d'un CSV.
+    """
+
+    # Convertit la valeur en texte.
+    value = '' if value is None else str(value)
+
+    # Protège les caractères pouvant déclencher une formule.
+    if value.startswith(('=', '+', '-', '@', '\t', '\r', '\n')):
+        value = "'" + value
+
+    return value
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+def admin_export_users_csv(request):
+    """Exporte les informations non sensibles des utilisateurs en CSV."""
+
+    # Prépare la réponse HTTP pour le téléchargement.
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = (
+        'attachment; filename="brigi_utilisateurs.csv"'
+    )
+
+    # Ajoute le BOM pour la compatibilité avec Excel.
+    response.write('\ufeff')
+
+    # Initialise le générateur CSV.
+    writer = csv.writer(response, delimiter=';')
+
+    # Écrit les en-têtes des colonnes.
+    writer.writerow([
+        'Identifiant',
+        'Nom utilisateur',
+        'Adresse email',
+        'Prénom',
+        'Nom',
+        "Date d'inscription",
+        'Compte actif',
+        'Administrateur',
+    ])
+
+    # Récupère les utilisateurs par ordre alphabétique.
+    users = User.objects.all().order_by('username')
+
+    # Exporte chaque utilisateur en sécurisant les valeurs.
+    for user in users:
+        writer.writerow([
+            safe_csv_value(user.pk),
+            safe_csv_value(user.username),
+            safe_csv_value(user.email),
+            safe_csv_value(user.first_name),
+            safe_csv_value(user.last_name),
+            safe_csv_value(
+                user.date_joined.strftime('%d/%m/%Y %H:%M')
+                if user.date_joined else ''
+            ),
+            safe_csv_value('Oui' if user.is_active else 'Non'),
+            safe_csv_value('Oui' if user.is_staff else 'Non'),
+        ])
+
+    return response
+
+
+
+@login_required(login_url='admin_login')
+@user_passes_test(user_is_admin, login_url='admin_login')
+def admin_export_articles_csv(request):
+    """Exporte les informations des publications en CSV."""
+
+    # Prépare le fichier CSV à télécharger.
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = (
+        'attachment; filename="brigi_publications.csv"'
+    )
+
+    # Ajoute le BOM pour faciliter l'ouverture dans Excel.
+    response.write('\ufeff')
+
+    writer = csv.writer(response, delimiter=';')
+
+    # Écrit les en-têtes du fichier CSV.
+    writer.writerow([
+        'Identifiant',
+        'Auteur',
+        'Titre',
+        'Contenu',
+        'Visibilité',
+        'Publiée',
+        'Bloquée',
+        'Motif du blocage',
+        'Date de création',
+    ])
+
+    # Récupère les publications avec leurs auteurs.
+    articles = Article.objects.select_related(
+        'author'
+    ).order_by('-created_at')
+
+    # Exporte chaque publication en sécurisant les valeurs.
+    for article in articles:
+        writer.writerow([
+            safe_csv_value(article.pk),
+            safe_csv_value(article.author.username),
+            safe_csv_value(article.title),
+            safe_csv_value(article.content),
+            safe_csv_value(article.visibility),
+            safe_csv_value('Oui' if article.is_published else 'Non'),
+            safe_csv_value('Oui' if article.is_blocked else 'Non'),
+            safe_csv_value(article.block_reason),
+            safe_csv_value(
+                article.created_at.strftime('%d/%m/%Y %H:%M')
+                if article.created_at else ''
+            ),
+        ])
+
+    return response
 
 
 # ==========================================================
@@ -5232,3 +6292,37 @@ def hashtag_detail(request, hashtag_name):
         'hashtag': hashtag,
         'articles': articles,
     })
+
+# ==========================================================
+# SUPPRESSION D'UN COMMENTAIRE
+# ==========================================================
+
+@login_required
+@require_POST
+def delete_comment(request, comment_id):
+
+    # Vérification de la suspension du compte.
+    if user_is_suspended(request.user):
+        return HttpResponseForbidden("Compte suspendu.")
+
+    # Seul l'auteur peut supprimer son commentaire.
+    comment = get_object_or_404(
+        Comment,
+        id=comment_id,
+        user=request.user
+    )
+
+    # Conservation de la hiérarchie des réponses.
+    comment.is_deleted = True
+    comment.content = "Commentaire supprimé"
+
+    comment.save(
+        update_fields=['is_deleted', 'content']
+    )
+
+    messages.success(request, "Commentaire supprimé.")
+
+    return redirect(
+        reverse('article_detail', args=[comment.article_id])
+        + '#comments'
+    )

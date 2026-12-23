@@ -1,0 +1,128 @@
+
+{% extends 'accounts/admin_base.html' %}
+
+{% block title %}Modération des commentaires · Administration{% endblock %}
+{% block page_heading %}Modération des commentaires{% endblock %}
+
+{% block admin_content %}
+
+<section class="admin-section">
+
+    <div class="admin-section-header">
+        <div>
+            <h2>Commentaires des utilisateurs</h2>
+            <p>Consulte et modère les commentaires publiés sur Brigi + Chat.</p>
+        </div>
+    </div>
+
+    <form method="get" class="admin-search-form">
+        <input
+            type="search"
+            name="q"
+            value="{{ query }}"
+            placeholder="Rechercher un commentaire, un auteur ou une publication..."
+        >
+        <button type="submit" class="admin-button button-primary">
+            Rechercher
+        </button>
+
+        {% if query %}
+            <a href="{% url 'admin_comments' %}" class="admin-button button-secondary">
+                Réinitialiser
+            </a>
+        {% endif %}
+    </form>
+
+    <div class="admin-list">
+
+        {% for comment in page_obj %}
+
+            <article class="admin-card">
+
+                <div class="admin-card-header">
+                    <div>
+                        <strong>{{ comment.user.username }}</strong>
+                        <span class="admin-muted">
+                            · {{ comment.created_at|date:"d/m/Y à H:i" }}
+                        </span>
+                    </div>
+
+                    {% if comment.is_deleted %}
+                        <span class="admin-status status-danger">Supprimé</span>
+                    {% else %}
+                        <span class="admin-status status-success">Visible</span>
+                    {% endif %}
+                </div>
+
+                <div class="admin-card-content">
+                    <p>{{ comment.content|linebreaksbr }}</p>
+
+                    <p class="admin-muted">
+                        Publication :
+                        <strong>{{ comment.article.title|default:"Publication sans titre" }}</strong>
+                    </p>
+
+                    <p class="admin-muted">
+                        Auteur de la publication :
+                        {{ comment.article.author.username }}
+                    </p>
+
+                    {% if comment.parent %}
+                        <p class="admin-muted">
+                            Réponse à un autre commentaire.
+                        </p>
+                    {% endif %}
+                </div>
+
+                {% if not comment.is_deleted %}
+                    <div class="admin-card-actions">
+                        <form
+                            method="post"
+                            action="{% url 'admin_delete_comment' comment.id %}"
+                            onsubmit="return confirm('Confirmer la modération de ce commentaire ?');"
+                        >
+                            {% csrf_token %}
+                            <button type="submit" class="admin-button button-danger">
+                                Modérer ce commentaire
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
+
+            </article>
+
+        {% empty %}
+
+            <div class="admin-empty-state">
+                <p>Aucun commentaire trouvé.</p>
+            </div>
+
+        {% endfor %}
+
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <nav class="admin-pagination" aria-label="Pagination des commentaires">
+
+            {% if page_obj.has_previous %}
+                <a href="?q={{ query|urlencode }}&page={{ page_obj.previous_page_number }}">
+                    Précédent
+                </a>
+            {% endif %}
+
+            <span>
+                Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}
+            </span>
+
+            {% if page_obj.has_next %}
+                <a href="?q={{ query|urlencode }}&page={{ page_obj.next_page_number }}">
+                    Suivant
+                </a>
+            {% endif %}
+
+        </nav>
+    {% endif %}
+
+</section>
+
+{% endblock %}

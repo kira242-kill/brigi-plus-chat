@@ -233,6 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Libère les références aux anciennes vidéos après leur suivi.
         videoStates.clear();
+        articleStates.clear();
 
         activeVideo = null;
         currentArticles = [];
@@ -254,61 +255,65 @@ document.addEventListener('DOMContentLoaded', () => {
             )
         );
 
-        if (!currentArticles.length) return;
+        if (!currentArticles.length && !currentVideos.length) return;
 
         // --------------------------------------------------
         // OBSERVATION DES PUBLICATIONS
         // --------------------------------------------------
+        if (currentArticles.length) {
+            articleObserver = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    const article = entry.target;
+                    const id = article.dataset.articleId;
 
-        articleObserver = new IntersectionObserver(entries => {
-            entries.forEach(entry => {
-                const article = entry.target;
-                const id = article.dataset.articleId;
+                    if (!id) return;
 
-                if (!id) return;
+                    const visible =
+                        entry.isIntersecting &&
+                        entry.intersectionRatio >= 0.5;
 
-                const visible =
-                    entry.isIntersecting &&
-                    entry.intersectionRatio >= 0.5;
+                    let state = articleStates.get(id);
 
-                let state = articleStates.get(id);
+                    if (!state) {
+                        state = {
+                            visible: false,
+                            visibleSeconds: 0,
+                            impressionSent: false,
+                            viewSent: false,
+                            interval: null
+                        };
 
-                if (!state) {
-                    state = {
-                        visible: false,
-                        visibleSeconds: 0,
-                        impressionSent: false,
-                        viewSent: false,
-                        interval: null
-                    };
-
-                    articleStates.set(id, state);
-                }
-
-                if (visible && !state.visible) {
-                    state.visible = true;
-
-                    if (!state.impressionSent) {
-                        sendEvent(article, 'impression');
-                        state.impressionSent = true;
+                        articleStates.set(id, state);
                     }
 
-                    if (document.visibilityState === 'visible') {
-                        startArticleTimer(article, state);
-                    }
+                    if (visible && !state.visible) {
+                        state.visible = true;
 
-                } else if (!visible && state.visible) {
-                    state.visible = false;
-                    stopArticleTimer(state);
-                }
+                        if (!state.impressionSent) {
+                            sendEvent(article, 'impression');
+                            state.impressionSent = true;
+                        }
+
+                        if (document.visibilityState === 'visible') {
+                            startArticleTimer(article, state);
+                        }
+
+                    } else if (!visible && state.visible) {
+                        state.visible = false;
+                        stopArticleTimer(state);
+                    }
+                });
+            }, {
+                threshold: [0, 0.5, 0.75]
             });
-        }, {
-            threshold: [0, 0.5, 0.75]
-        });
 
-        currentArticles.forEach(article => {
-            articleObserver.observe(article);
-        });
+
+
+            currentArticles.forEach(article => {
+                articleObserver.observe(article);
+            });
+
+        }
 
         // --------------------------------------------------
         // OBSERVATION DES VIDÉOS

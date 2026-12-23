@@ -21,9 +21,12 @@
                 <a href="{% url 'admin_dashboard' %}" class="{% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}"><span>▦</span> Tableau de bord</a>
                 <a href="{% url 'admin_users' %}" class="{% if request.resolver_match.url_name == 'admin_users' %}active{% endif %}"><span>♙</span> Utilisateurs</a>
                 <a href="{% url 'admin_articles' %}" class="{% if request.resolver_match.url_name == 'admin_articles' %}active{% endif %}"><span>▤</span> Publications</a>
+                <a href="{% url 'admin_comments' %}" class="{% if request.resolver_match.url_name == 'admin_comments' %}active{% endif %}"><span>☷</span> Commentaires</a>
+                <a href="{% url 'admin_audit_logs' %}" class="{% if request.resolver_match.url_name == 'admin_audit_logs' %}active{% endif %}"><span>▧</span> Journal d'audit</a>
                 <a href="{% url 'admin_groups' %}" class="{% if request.resolver_match.url_name == 'admin_groups' %}active{% endif %}"><span>▣</span> Groupes</a>
                 <a href="{% url 'admin_reports' %}" class="{% if request.resolver_match.url_name == 'admin_reports' %}active{% endif %}"><span>⚑</span> Signalements</a>
                 <a href="{% url 'admin_support' %}" class="{% if request.resolver_match.url_name == 'admin_support' or request.resolver_match.url_name == 'admin_support_conversation' %}active{% endif %}"><span>✉</span> Assistance</a>
+                <a href="{% url 'admin_settings' %}" class="{% if request.resolver_match.url_name == 'admin_settings' %}active{% endif %}"><span>⚙</span> Paramètres</a>
             </nav>
 
             <div class="admin-sidebar-bottom">

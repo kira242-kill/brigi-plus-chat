@@ -162,21 +162,23 @@
 
                     <div class="status-display-media">
 
-                        {% if status.media_kind == 'image' %}
+                        {% if status.media and status.media_kind == 'image' %}
 
-                            <a
-                                href="{% url 'status_media' status.id %}"
+                            <div class="status-display-media">
+
+                                <a href="{% url 'status_media' status.id %}"
                                 target="_blank"
-                                rel="noopener"
-                            >
-                                <img
-                                    src="{% url 'status_media' status.id %}"
-                                    alt="Story de {{ profile_user.username }}"
-                                    loading="lazy"
-                                >
-                            </a>
+                                rel="noopener">
 
-                        {% elif status.media_kind == 'video' %}
+                                    <img src="{% url 'status_media' status.id %}"
+                                        alt="Story de {{ profile_user.username }}"
+                                        loading="lazy">
+
+                                </a>
+
+                            </div>
+
+                        {% endif %}
 
                             <video controls preload="metadata">
                                 <source src="{% url 'status_media' status.id %}">

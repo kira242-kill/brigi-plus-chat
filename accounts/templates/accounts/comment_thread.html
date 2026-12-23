@@ -14,9 +14,30 @@
         <strong>{{ comment.user.username }}</strong>
         <small>{{ comment.created_at|date:"d/m/Y à H:i" }}</small>
     </div>
-    <p class="comment-thread-content">{{ comment.content|linebreaksbr }}</p>
+    {% if comment.is_deleted %}
+        <p class="comment-thread-content">
+            <em>Commentaire supprimé</em>
+        </p>
+    {% else %}
+        <p class="comment-thread-content">
+            {{ comment.content|linebreaksbr }}
+        </p>
+    {% endif %}
 
     <div class="comment-actions">
+        {% if user.is_authenticated and user == comment.user and not comment.is_deleted %}
+            <form method="POST"
+                action="{% url 'delete_comment' comment.id %}"
+                onsubmit="return confirm('Veux-tu vraiment supprimer ce commentaire ?');">
+
+                {% csrf_token %}
+
+                <button type="submit" class="post-action">
+                    Supprimer
+                </button>
+
+            </form>
+        {% endif %}
         {% if user.is_authenticated %}
             <form method="POST" action="{% url 'toggle_comment_like' comment.id %}" class="comment-ajax-form comment-like-form">
                 {% csrf_token %}

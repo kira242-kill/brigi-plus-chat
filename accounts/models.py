@@ -595,6 +595,9 @@ class Comment(UUIDModel):
 
     # Date de création.
     created_at = models.DateTimeField(auto_now_add=True)
+    # Indique si le commentaire a été supprimé.
+    # Permet de conserver les réponses et leur hiérarchie.
+    is_deleted = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -1300,7 +1303,8 @@ class Status(UUIDModel):
     # Texte facultatif du statut.
     text = models.CharField(max_length=200, blank=True)
 
-    # Média facultatif : photo ou vidéo.
+    # Image facultative au niveau du modèle.
+    # La vue de création impose une image valide pour publier un statut.
     media = models.FileField(
         upload_to='statuses/',
         blank=True,
@@ -1536,8 +1540,30 @@ class ContentReport(UUIDModel):
         validators=[MaxLengthValidator(500)]
     )
 
-    # État du signalement.
+    # Ancien indicateur conservé pour la compatibilité
+    # avec les anciennes fonctionnalités.
     is_resolved = models.BooleanField(default=False)
+
+    # Statut détaillé du signalement.
+    STATUS_CHOICES = [
+        ('pending', 'Non traité'),
+        ('resolved', 'Traité'),
+        ('rejected', 'Rejeté'),
+    ]
+
+    status = models.CharField(
+        max_length=10,
+        choices=STATUS_CHOICES,
+        default='pending',
+        db_index=True
+    )
+
+    # Note interne laissée par l'administrateur
+    # lors du traitement ou du rejet.
+    moderation_note = models.TextField(
+        blank=True,
+        default=''
+    )
 
     # Date de création.
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1626,3 +1652,86 @@ class ActivitySession(UUIDModel):
 
     def __str__(self):
         return f"Activité de {self.user.username}"
+
+
+# ==========================================================
+# JOURNAL D'AUDIT DES ACTIONS ADMINISTRATIVES
+# ==========================================================
+
+class AuditLog(UUIDModel):
+
+    # Administrateur ayant effectué l'action.
+    # SET_NULL conserve le journal même si son compte est supprimé.
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='admin_audit_logs'
+    )
+
+    # Nature de l'action effectuée.
+    action = models.CharField(max_length=100)
+
+    # Type de l'objet concerné : User, Article, Comment, etc.
+    target_type = models.CharField(max_length=100)
+
+    # Identifiant de la cible, conservé sous forme de texte.
+    target_id = models.CharField(max_length=64)
+
+    # Nom ou description courte de la cible.
+    target_label = models.CharField(
+        max_length=255,
+        blank=True,
+        default=''
+    )
+
+    # Informations complémentaires sur l'opération.
+    details = models.TextField(blank=True, default='')
+
+    # Date et heure de l'opération.
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_index=True
+    )
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Journal d'audit"
+        verbose_name_plural = "Journaux d'audit"
+
+    def __str__(self):
+        return f"{self.action} - {self.target_label}"
+
+
+
+# ==========================================================
+# PARAMÈTRES GÉNÉRAUX DE BRIGI + CHAT
+# ==========================================================
+
+class SiteSetting(UUIDModel):
+
+    # Cette clé unique garantit qu'une seule configuration
+    # générale peut exister dans la base de données.
+    singleton_key = models.BooleanField(
+        default=True,
+        unique=True,
+        editable=False
+    )
+
+    # Autorise ou non la récupération du mot de passe par e-mail.
+    # Désactivée par défaut pour éviter tout envoi prématuré.
+    password_recovery_enabled = models.BooleanField(
+        default=False,
+        verbose_name="Récupération du mot de passe par e-mail"
+    )
+
+    # Date de la dernière modification.
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Paramètre général"
+        verbose_name_plural = "Paramètres généraux"
+
+    def __str__(self):
+        return "Paramètres généraux de Brigi + Chat"

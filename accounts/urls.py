@@ -44,6 +44,8 @@ urlpatterns = [
 
     # Commentaires et réponses
     path('comment/<uuid:comment_id>/reply/', views.reply_comment, name='reply_comment'),
+    # Suppression d'un commentaire par son auteur.
+    path('comment/<uuid:comment_id>/delete/',views.delete_comment,name='delete_comment'),
     path('comment/<uuid:comment_id>/report/', views.report_comment, name='report_comment'),
     path('comment/<uuid:comment_id>/like/', views.toggle_comment_like, name='toggle_comment_like'),
 
@@ -135,6 +137,12 @@ path(
     name='admin_dashboard'
 ),
 
+path(
+    'gestion-privee-7k4m9x/articles/<uuid:article_id>/unblock/',
+    views.admin_unblock_article,
+    name='admin_unblock_article'
+),
+
 # Bloquer une publication.
 path(
     'gestion-privee-7k4m9x/article/<uuid:article_id>/block/',
@@ -147,6 +155,34 @@ path(
     'gestion-privee-7k4m9x/user/<uuid:user_id>/suspend/',
     views.admin_suspend_user,
     name='admin_suspend_user'
+),
+
+# Désactiver un compte utilisateur.
+path(
+    'gestion-privee-7k4m9x/user/<uuid:user_id>/deactivate/',
+    views.admin_deactivate_user,
+    name='admin_deactivate_user'
+),
+
+# Promouvoir un membre au rôle d'administrateur.
+path(
+    'gestion-privee-7k4m9x/user/<uuid:user_id>/promote/',
+    views.admin_promote_user,
+    name='admin_promote_user'
+),
+
+# Supprimer définitivement un compte utilisateur.
+path(
+    'gestion-privee-7k4m9x/user/<uuid:user_id>/delete/',
+    views.admin_delete_user,
+    name='admin_delete_user'
+),
+
+# Réactiver un compte désactivé.
+path(
+    'gestion-privee-7k4m9x/user/<uuid:user_id>/reactivate/',
+    views.admin_reactivate_user,
+    name='admin_reactivate_user'
 ),
 
 path(
@@ -197,11 +233,55 @@ path(
     name='admin_users'
 ),
 
+# Consulter la fiche détaillée d'un utilisateur.
+path(
+    'gestion-privee-7k4m9x/user/<uuid:user_id>/',
+    views.admin_user_detail,
+    name='admin_user_detail'
+),
+
 # Gestion des publications.
 path(
     'gestion-privee-7k4m9x/articles/',
     views.admin_articles,
     name='admin_articles'
+),
+
+path(
+    'gestion-privee-7k4m9x/export/users/',
+    views.admin_export_users_csv,
+    name='admin_export_users_csv'
+),
+path(
+    'gestion-privee-7k4m9x/export/articles/',
+    views.admin_export_articles_csv,
+    name='admin_export_articles_csv'
+),
+
+# Modération des commentaires.
+path(
+    'gestion-privee-7k4m9x/comments/',
+    views.admin_comments,
+    name='admin_comments'
+),
+
+path(
+    'gestion-privee-7k4m9x/comments/<uuid:comment_id>/delete/',
+    views.admin_delete_comment,
+    name='admin_delete_comment'
+),
+
+# Journal des actions administratives.
+path(
+    'gestion-privee-7k4m9x/audit-logs/',
+    views.admin_audit_logs,
+    name='admin_audit_logs'
+),
+
+path(
+    'gestion-privee-7k4m9x/parametres/',
+    views.admin_settings,
+    name='admin_settings'
 ),
 
 # Gestion des groupes.

@@ -33,6 +33,10 @@ staticfiles/
 .vscode/
 .idea/
 
+# Toutes les variantes de fichiers de sauvegarde
+*.backup*
+*.bak
+*.old
 # Système
 .DS_Store
 Thumbs.db
@@ -41,3 +45,20 @@ article_community_backup_*/
 
 # Anciennes copies et fichiers de cache
 accounts/templates/accounts/caches/
+
+# Sauvegardes des bases de données
+*.sqlite3*
+*.db
+*.db-*
+
+# Sauvegardes des fichiers sensibles
+.env*
+!.env.example
+*.bak
+*.backup
+
+# Journaux locaux
+logs/
+
+# Anciennes sauvegardes des dépendances
+requirements.txt.*

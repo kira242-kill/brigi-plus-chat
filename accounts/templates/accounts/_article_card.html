@@ -1,0 +1,693 @@
+<article
+                class="card article-card{% if article.video %} article-card-video{% endif %}"
+                data-feed-article
+                data-article-id="{{ article.id }}"
+                data-track-url="{% url 'track_article_engagement' article.id %}"
+            >
+
+                <!-- ======================================
+                     EN-TÊTE DES PUBLICATIONS CLASSIQUES
+                ======================================= -->
+
+                {% if not article.video %}
+
+                    <header class="post-header">
+
+                        <a class="post-author"
+                           href="{% url 'public_profile' article.author.username %}">
+
+                            <span class="avatar-fallback">
+
+                                {% if article.author.profile.photo %}
+
+                                    <img
+                                        src="{% url 'profile_photo' article.author.username %}"
+                                        alt="Photo de {{ article.author.username }}"
+                                    >
+
+                                {% else %}
+
+                                    {{ article.author.username|first|upper }}
+
+                                {% endif %}
+
+                            </span>
+
+                            <span>
+                                <strong>{{ article.author.username }}</strong>
+                                <small>{{ article.created_at|date:"d/m/Y à H:i" }}</small>
+                            </span>
+
+                        </a>
+
+                        {% if user.is_authenticated and user != article.author %}
+
+                            <form
+                                method="POST"
+                                action="{% url 'toggle_follow' article.author.username %}"
+                                class="follow-inline-form"
+                                data-follow-ajax-form
+                            >
+
+                                {% csrf_token %}
+
+                                <input
+                                    type="hidden"
+                                    name="next"
+                                    value="{{ request.get_full_path }}"
+                                >
+
+                                <button
+                                    class="follow-inline-button"
+                                    type="submit"
+                                >
+                                    {% if article.is_following_author %}
+                                        Ne plus suivre
+                                    {% else %}
+                                        + Suivre
+                                    {% endif %}
+                                </button>
+
+                            </form>
+
+                        {% endif %}
+
+                        {% if article.total_likes >= 10 %}
+
+                            <span
+                                class="popular-heart"
+                                data-popular-heart
+                                title="Publication très appréciée"
+                                aria-label="10 J'aime ou plus"
+                            >
+                                ♥
+                            </span>
+
+                        {% endif %}
+
+                    </header>
+
+                {% endif %}
+
+
+                <!-- ======================================
+                     TITRE DES PUBLICATIONS CLASSIQUES
+                ======================================= -->
+
+                {% if not article.video %}
+
+                    {% if article.title and article.title != 'Publication' %}
+
+                        <h2 class="post-title">
+                            {{ article.title|hashtagify }}
+                        </h2>
+
+                    {% endif %}
+
+                {% endif %}
+
+
+                <!-- ======================================
+                     IMAGE PRINCIPALE
+                ======================================= -->
+
+                {% if article.image %}
+
+                    <a
+                        class="post-media"
+                        href="{% url 'article_detail' article.id %}"
+                        data-lightbox-src="{% url 'article_image' article.id %}"
+                        data-lightbox-alt="Image de la publication de {{ article.author.username }}"
+                    >
+
+                        <img
+                            src="{% url 'article_image' article.id %}"
+                            alt="Image de la publication"
+                            loading="lazy"
+                        >
+
+                    </a>
+
+                {% endif %}
+
+
+                <!-- ======================================
+                     GALERIE D'IMAGES
+                ======================================= -->
+
+                {% if article.gallery_images.all %}
+
+                    <div class="post-image-gallery">
+
+                        {% for gallery_image in article.gallery_images.all %}
+
+                            <a
+                                class="post-image-gallery-item"
+                                href="{% url 'article_detail' article.id %}"
+                                data-lightbox-src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                                data-lightbox-alt="Image {{ forloop.counter }} de la publication de {{ article.author.username }}"
+                            >
+
+                                <img
+                                    src="{% url 'article_gallery_image' article.id gallery_image.id %}"
+                                    alt="Image {{ forloop.counter }} de la publication"
+                                    loading="lazy"
+                                >
+
+                            </a>
+
+                        {% endfor %}
+
+                    </div>
+
+                {% endif %}
+
+
+                <!-- ======================================
+                     PUBLICATION VIDÉO : FORMAT IMMERSIF
+                ======================================= -->
+
+                {% if article.video %}
+
+                    <div class="video-feed-container">
+
+                        <!-- Lecteur vidéo vertical -->
+
+                        <video
+                            class="feed-video"
+                            controls
+                            muted
+                            playsinline
+                            preload="metadata"
+                            data-feed-video
+                            data-article-id="{{ article.id }}"
+                            data-track-url="{% url 'track_article_engagement' article.id %}"
+                        >
+
+                            <source
+                                src="{% url 'article_video' article.id %}"
+                                type="video/mp4"
+                            >
+
+                            Ton navigateur ne prend pas en charge la lecture vidéo.
+
+                        </video>
+
+
+                        <!-- Couche supérieure des interactions -->
+
+                        <div class="video-feed-overlay">
+
+                            <!-- Informations de l'auteur et description -->
+
+                            <div class="video-feed-author">
+
+                                <div class="video-feed-author-top">
+
+                                    <a
+                                        class="video-author-link"
+                                        href="{% url 'public_profile' article.author.username %}"
+                                    >
+
+                                        <span class="video-author-avatar">
+
+                                            {% if article.author.profile.photo %}
+
+                                                <img
+                                                    src="{% url 'profile_photo' article.author.username %}"
+                                                    alt="Photo de {{ article.author.username }}"
+                                                >
+
+                                            {% else %}
+
+                                                {{ article.author.username|first|upper }}
+
+                                            {% endif %}
+
+                                        </span>
+
+                                        <strong>{{ article.author.username }}</strong>
+
+                                    </a>
+
+
+                                    {% if user.is_authenticated and user != article.author %}
+
+                                        <form
+                                            method="POST"
+                                            action="{% url 'toggle_follow' article.author.username %}"
+                                            class="video-follow-form"
+                                            data-follow-ajax-form
+                                        >
+
+                                            {% csrf_token %}
+
+                                            <input
+                                                type="hidden"
+                                                name="next"
+                                                value="{{ request.get_full_path }}"
+                                            >
+
+                                            <button
+                                                class="video-follow-button"
+                                                type="submit"
+                                            >
+
+                                                {% if article.is_following_author %}
+                                                    Suivi
+                                                {% else %}
+                                                    + Suivre
+                                                {% endif %}
+
+                                            </button>
+
+                                        </form>
+
+                                    {% endif %}
+
+                                </div>
+
+
+                                {% if article.title and article.title != 'Publication' %}
+
+                                    <h2 class="video-feed-title">
+                                        {{ article.title|hashtagify }}
+                                    </h2>
+
+                                {% endif %}
+
+
+                                {% if article.content %}
+
+                                    <div class="video-feed-description">
+                                        {{ article.content|truncatewords:35|hashtagify }}
+                                    </div>
+
+                                {% endif %}
+
+                                <small class="video-feed-date">
+                                    {{ article.created_at|date:"d/m/Y à H:i" }}
+                                </small>
+
+                            </div>
+
+
+                            <!-- Colonne d'interactions à droite -->
+
+                            <div class="video-feed-actions">
+
+                                <!-- J'aime -->
+
+                                {% if user.is_authenticated %}
+
+                                    <form
+                                        method="POST"
+                                        action="{% url 'toggle_like' article.id %}"
+                                        class="like-ajax-form video-action-form"
+                                    >
+
+                                        {% csrf_token %}
+
+                                        <input
+                                            type="hidden"
+                                            name="next"
+                                            value="{{ request.get_full_path }}"
+                                        >
+
+                                        <button
+                                            class="video-action-button{% if article.user_liked %} is-liked{% endif %}"
+                                            type="submit"
+                                            data-like-button
+                                            aria-pressed="{{ article.user_liked|yesno:'true,false' }}"
+                                        >
+
+                                            <span class="video-action-icon" aria-hidden="true">♥</span>
+
+                                            <span data-like-label>
+                                                {% if article.user_liked %}
+                                                    Aimé
+                                                {% else %}
+                                                    J'aime
+                                                {% endif %}
+                                            </span>
+
+                                            <small data-like-count>
+                                                {{ article.total_likes }}
+                                            </small>
+
+                                        </button>
+
+                                    </form>
+
+                                {% else %}
+
+                                    <a
+                                        class="video-action-button"
+                                        href="{% url 'login' %}"
+                                    >
+
+                                        <span class="video-action-icon" aria-hidden="true">♥</span>
+
+                                        <span>J'aime</span>
+
+                                        <small data-like-count>
+                                            {{ article.total_likes }}
+                                        </small>
+
+                                    </a>
+
+                                {% endif %}
+
+
+                                <!-- Commentaires -->
+
+                                <button
+                                    type="button"
+                                    class="video-action-button"
+                                    data-comments-open
+                                    data-article-id="{{ article.id }}"
+                                    data-comments-url="{% url 'load_article_comments' article.id %}"
+                                    data-comment-submit-url="{% url 'add_comment' article.id %}"
+                                >
+
+                                    <span class="video-action-icon" aria-hidden="true">▢</span>
+
+                                    <span>Commenter</span>
+
+                                    <small>{{ article.total_comments }}</small>
+
+                                </button>
+
+
+                                <!-- Partage -->
+
+                                {% if article.allow_repost %}
+
+                                    <form
+                                        method="POST"
+                                        action="{% url 'share_article' article.id %}"
+                                        class="video-action-form share-ajax-form"
+                                    >
+
+                                        {% csrf_token %}
+
+                                        <button
+                                            class="video-action-button"
+                                            type="submit"
+                                        >
+
+                                            <span class="video-action-icon" aria-hidden="true">↗</span>
+
+                                            <span>Partager</span>
+
+                                            <small data-share-count>{{ article.total_shares }}</small>
+
+                                        </button>
+
+                                    </form>
+
+                                {% else %}
+
+                                    <div class="video-action-button">
+
+                                        <span class="video-action-icon" aria-hidden="true">↗</span>
+
+                                        <span>Partages</span>
+
+                                        <small>{{ article.total_shares }}</small>
+
+                                    </div>
+
+                                {% endif %}
+
+
+                                <!-- Voir la publication -->
+
+                                <a
+                                    class="video-action-button"
+                                    href="{% url 'article_detail' article.id %}"
+                                >
+
+                                    <span class="video-action-icon" aria-hidden="true">↗</span>
+
+                                    <span>Voir</span>
+
+                                </a>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                {% endif %}
+
+
+                <!-- ======================================
+                     DESCRIPTION DES PUBLICATIONS CLASSIQUES
+                ======================================= -->
+
+                {% if not article.video and article.content %}
+
+                    <div class="article-content">
+                        {{ article.content|truncatewords:55|hashtagify }}
+                    </div>
+
+                {% endif %}
+
+
+                <!-- ======================================
+                     STATISTIQUES DES PUBLICATIONS
+                ======================================= -->
+
+                {% if not article.video %}
+
+                    <div class="post-stats">
+
+                        <span data-like-count>
+                            👍 {{ article.total_likes }} J'aime
+                        </span>
+
+                        <span>
+                            ◉ {{ article.total_views }} vues
+                        </span>
+
+                        <span>
+                            ▢ {{ article.total_comments }} commentaires
+                        </span>
+
+                        <span>
+                            ↗ {{ article.total_shares }} partages
+                        </span>
+
+                    </div>
+
+                {% endif %}
+
+
+                <!-- ======================================
+                     ACTIONS DES PUBLICATIONS CLASSIQUES
+                ======================================= -->
+
+                <div class="post-actions{% if article.video %} video-extra-actions{% endif %}">
+
+                    {% if not article.video %}
+
+                        <!-- J'aime -->
+
+                        {% if user.is_authenticated %}
+
+                            <form
+                                method="POST"
+                                action="{% url 'toggle_like' article.id %}"
+                                class="like-ajax-form"
+                            >
+
+                                {% csrf_token %}
+
+                                <input
+                                    type="hidden"
+                                    name="next"
+                                    value="{{ request.get_full_path }}"
+                                >
+
+                                <button
+                                    class="post-action{% if article.user_liked %} is-liked{% endif %}"
+                                    type="submit"
+                                    data-like-button
+                                    aria-pressed="{{ article.user_liked|yesno:'true,false' }}"
+                                >
+
+                                    <span class="like-thumb" aria-hidden="true">👍</span>
+
+                                    <span data-like-label>
+                                        {% if article.user_liked %}
+                                            Aimé
+                                        {% else %}
+                                            J'aime
+                                        {% endif %}
+                                    </span>
+
+                                </button>
+
+                            </form>
+
+                        {% else %}
+
+                            <a class="post-action" href="{% url 'login' %}">
+                                <span class="like-thumb" aria-hidden="true">👍</span>
+                                J'aime
+                            </a>
+
+                        {% endif %}
+
+
+                        <!-- Commentaires -->
+
+                        <button
+                            type="button"
+                            class="post-action"
+                            data-comments-open
+                            data-article-id="{{ article.id }}"
+                            data-comments-url="{% url 'load_article_comments' article.id %}"
+                            data-comment-submit-url="{% url 'add_comment' article.id %}"
+                        >
+
+                            <span aria-hidden="true">▢</span>
+                            Commenter
+
+                        </button>
+
+
+                        <!-- Lire la publication -->
+
+                        <a
+                            class="post-action post-read"
+                            href="{% url 'article_detail' article.id %}"
+                        >
+                            Lire la publication
+                            <span aria-hidden="true">→</span>
+                        </a>
+
+
+                        <!-- Partager -->
+
+                        {% if article.allow_repost %}
+
+                            <form
+                                method="POST"
+                                action="{% url 'share_article' article.id %}"
+                                class="share-ajax-form"
+                            >
+                                {% csrf_token %}
+
+                                <button class="post-action" type="submit">
+                                    ↗ Partager
+                                </button>
+
+                            </form>
+
+                        {% endif %}
+
+                    {% else %}
+
+                        <!-- Actions supplémentaires des vidéos -->
+
+                        <a
+                            class="post-action post-read"
+                            href="{% url 'article_detail' article.id %}"
+                        >
+                            Lire la publication complète →
+                        </a>
+
+                    {% endif %}
+
+
+                    <!-- ==================================
+                         SIGNALER UNE PUBLICATION
+                    =================================== -->
+
+                    {% if user.is_authenticated and user != article.author and article.visibility == 'public' %}
+
+                        <details class="report-composer">
+
+                            <summary class="post-action">
+                                Signaler
+                            </summary>
+
+                            <form
+                                method="POST"
+                                action="{% url 'report_article' article.id %}"
+                            >
+
+                                {% csrf_token %}
+
+                                <label for="report-reason-{{ article.id }}">
+                                    Motif du signalement *
+                                </label>
+
+                                <textarea
+                                    id="report-reason-{{ article.id }}"
+                                    name="reason"
+                                    maxlength="500"
+                                    required
+                                    placeholder="Explique pourquoi tu signales cette publication..."
+                                ></textarea>
+
+                                <label for="report-details-{{ article.id }}">
+                                    Précisions complémentaires (facultatif)
+                                </label>
+
+                                <textarea
+                                    id="report-details-{{ article.id }}"
+                                    name="details"
+                                    maxlength="500"
+                                    placeholder="Ajoute des précisions si nécessaire..."
+                                ></textarea>
+
+                                <button class="post-action" type="submit">
+                                    Envoyer le signalement
+                                </button>
+
+                            </form>
+
+                        </details>
+
+                    {% endif %}
+
+
+                    <!-- ==================================
+                         MODIFIER OU SUPPRIMER
+                    =================================== -->
+
+                    {% if user.is_authenticated and user == article.author %}
+
+                        <a
+                            class="post-action"
+                            href="{% url 'edit_article' article.id %}"
+                        >
+                            Modifier
+                        </a>
+
+                        <form
+                            method="POST"
+                            action="{% url 'delete_article' article.id %}"
+                            onsubmit="return confirm('Supprimer définitivement cette publication ?');"
+                        >
+
+                            {% csrf_token %}
+
+                            <button
+                                class="post-action post-delete-action"
+                                type="submit"
+                            >
+                                Supprimer
+                            </button>
+
+                        </form>
+
+                    {% endif %}
+
+                </div>
+
+            </article>

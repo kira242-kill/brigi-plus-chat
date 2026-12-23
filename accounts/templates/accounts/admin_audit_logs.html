@@ -1,0 +1,123 @@
+
+{% extends 'accounts/admin_base.html' %}
+
+{% block title %}Journal d'audit · Administration{% endblock %}
+{% block page_heading %}Journal des actions administratives{% endblock %}
+
+{% block admin_content %}
+
+<section class="admin-section">
+
+    <div class="admin-section-header">
+        <div>
+            <h2>Historique des opérations sensibles</h2>
+            <p>Consulte les actions réalisées par les administrateurs sur la plateforme.</p>
+        </div>
+    </div>
+
+    <form method="get" class="admin-search-form">
+        <input
+            type="search"
+            name="q"
+            value="{{ query }}"
+            placeholder="Rechercher une action, un administrateur ou une cible..."
+        >
+
+        <button type="submit" class="admin-button button-primary">
+            Rechercher
+        </button>
+
+        {% if query %}
+            <a href="{% url 'admin_audit_logs' %}" class="admin-button button-secondary">
+                Réinitialiser
+            </a>
+        {% endif %}
+    </form>
+
+    <div class="admin-list">
+
+        {% for log in page_obj %}
+
+            <article class="admin-card">
+
+                <div class="admin-card-header">
+                    <div>
+                        <strong>{{ log.get_action_display|default:log.action }}</strong>
+                        <span class="admin-muted">
+                            · {{ log.created_at|date:"d/m/Y à H:i:s" }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="admin-card-content">
+
+                    <p>
+                        <strong>Administrateur :</strong>
+                        {% if log.actor %}
+                            {{ log.actor.username }}
+                        {% else %}
+                            Compte administrateur indisponible
+                        {% endif %}
+                    </p>
+
+                    <p>
+                        <strong>Type de cible :</strong>
+                        {{ log.target_type }}
+                    </p>
+
+                    <p>
+                        <strong>Cible :</strong>
+                        {{ log.target_label|default:"Non renseignée" }}
+                    </p>
+
+                    <p>
+                        <strong>Identifiant :</strong>
+                        {{ log.target_id }}
+                    </p>
+
+                    {% if log.details %}
+                        <p>
+                            <strong>Détails :</strong>
+                            {{ log.details|linebreaksbr }}
+                        </p>
+                    {% endif %}
+
+                </div>
+
+            </article>
+
+        {% empty %}
+
+            <div class="admin-empty-state">
+                <p>Aucune action administrative enregistrée.</p>
+            </div>
+
+        {% endfor %}
+
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <nav class="admin-pagination" aria-label="Pagination du journal d'audit">
+
+            {% if page_obj.has_previous %}
+                <a href="?q={{ query|urlencode }}&page={{ page_obj.previous_page_number }}">
+                    Précédent
+                </a>
+            {% endif %}
+
+            <span>
+                Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}
+            </span>
+
+            {% if page_obj.has_next %}
+                <a href="?q={{ query|urlencode }}&page={{ page_obj.next_page_number }}">
+                    Suivant
+                </a>
+            {% endif %}
+
+        </nav>
+    {% endif %}
+
+</section>
+
+{% endblock %}

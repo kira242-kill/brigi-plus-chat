@@ -2,26 +2,119 @@
 {% block title %}Utilisateurs · Administration{% endblock %}
 {% block page_heading %}Gestion des utilisateurs{% endblock %}
 {% block admin_content %}
+<div class="admin-page-intro">
+    <div>
+        <span class="admin-kicker">EXPORTATION</span>
+        <h2>Exporter les membres</h2>
+        <p>Télécharger la liste des utilisateurs au format CSV.</p>
+    </div>
+    <a href="{% url 'admin_export_users_csv' %}" class="admin-button button-secondary">
+        Télécharger le CSV
+    </a>
+</div>
 <section class="admin-page-intro"><div><span class="admin-kicker">COMMUNAUTÉ</span><h2>Comptes utilisateurs</h2><p>Consulte les membres et applique les mesures de modération nécessaires.</p></div><span class="admin-count-pill">{{ page_obj.paginator.count }} compte(s)</span></section>
 <form class="admin-search" method="get"><input type="search" name="q" value="{{ search_query }}" placeholder="Rechercher par nom ou e-mail..."><button type="submit">Rechercher</button>{% if search_query %}<a href="{% url 'admin_users' %}">Effacer</a>{% endif %}</form>
 <div class="admin-panel admin-table-panel"><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Membre</th><th>Inscription</th><th>État du compte</th><th>Modération</th></tr></thead><tbody>
 {% for row in user_rows %}
 <tr>
-    <td><div class="table-user"><span class="table-avatar">{{ row.user.username|first|upper }}</span><span><strong>{{ row.user.username }}</strong><small>{{ row.user.email|default:'E-mail absent' }}</small></span></div></td>
+    <td><div class="table-user"><span class="table-avatar">{{ row.user.username|first|upper }}</span><span>
+        <strong>
+            <a href="{% url 'admin_user_detail' row.user.id %}">
+                {{ row.user.username }}
+            </a>
+        </strong>
+        <small>{{ row.user.email|default:'E-mail absent' }}</small></span></div></td>
     <td>{{ row.user.date_joined|date:'d/m/Y' }}</td>
     <td>{% if row.user.is_staff or row.user.is_superuser %}<span class="admin-status status-admin">Administrateur</span>{% elif row.profile.is_suspended %}<span class="admin-status status-blocked">Suspendu</span>{% elif row.user.is_active %}<span class="admin-status status-ok">Actif</span>{% else %}<span class="admin-status status-muted">Désactivé</span>{% endif %}</td>
+
     <td>
         {% if not row.user.is_staff and not row.user.is_superuser and row.user != request.user %}
             <div class="admin-action-stack">
+
+                <!-- Suspension temporaire -->
                 {% if row.profile.is_suspended %}
-                    <form method="post" action="{% url 'admin_unsuspend_user' row.user.id %}">{% csrf_token %}<button class="admin-button button-success" type="submit">Réactiver</button></form>
+                    <form method="post"
+                        action="{% url 'admin_unsuspend_user' row.user.id %}">
+                        {% csrf_token %}
+                        <button class="admin-button button-success" type="submit">
+                            Lever la suspension
+                        </button>
+                    </form>
                 {% else %}
-                    <form method="post" action="{% url 'admin_suspend_user' row.user.id %}" class="admin-inline-form">{% csrf_token %}<input type="number" name="days" min="1" max="365" value="7" aria-label="Durée en jours"><input type="text" name="reason" placeholder="Motif de suspension" aria-label="Motif"><button class="admin-button button-danger" type="submit">Suspendre</button></form>
+                    <form method="post"
+                        action="{% url 'admin_suspend_user' row.user.id %}"
+                        class="admin-inline-form">
+                        {% csrf_token %}
+                        <input type="number" name="days" min="1" max="365"
+                            value="7" aria-label="Durée en jours">
+                        <input type="text" name="reason"
+                            placeholder="Motif de suspension"
+                            aria-label="Motif">
+                        <button class="admin-button button-danger" type="submit">
+                            Suspendre
+                        </button>
+                    </form>
                 {% endif %}
-                <form method="post" action="{% url 'admin_warn_user' row.user.id %}" class="admin-inline-form">{% csrf_token %}<input type="text" name="reason" placeholder="Motif de l'avertissement" aria-label="Motif de l'avertissement" required><button class="admin-button button-secondary" type="submit">Avertir</button></form>
+
+                <!-- Désactivation définitive jusqu'à réactivation -->
+                {% if row.user.is_active %}
+                    <form method="post"
+                        action="{% url 'admin_deactivate_user' row.user.id %}">
+                        {% csrf_token %}
+                        <button class="admin-button button-danger" type="submit">
+                            Désactiver le compte
+                        </button>
+                    </form>
+                {% else %}
+                    <form method="post"
+                        action="{% url 'admin_reactivate_user' row.user.id %}">
+                        {% csrf_token %}
+                        <button class="admin-button button-success" type="submit">
+                            Réactiver le compte
+                        </button>
+                    </form>
+                {% endif %}
+
+                <!-- Avertissement -->
+                <form method="post"
+                    action="{% url 'admin_warn_user' row.user.id %}"
+                    class="admin-inline-form">
+                    {% csrf_token %}
+                    <input type="text" name="reason"
+                        placeholder="Motif de l'avertissement"
+                        aria-label="Motif de l'avertissement"
+                        required>
+                    <button class="admin-button button-secondary" type="submit">
+                        Avertir
+                    </button>
+                </form>
+
+                <!-- Promotion au rôle administrateur -->
+                <form method="post"
+                    action="{% url 'admin_promote_user' row.user.id %}"
+                    onsubmit="return confirm('Confirmer la promotion de cet utilisateur au rôle administrateur ?');">
+                    {% csrf_token %}
+                    <button class="admin-button button-secondary" type="submit">
+                        Promouvoir administrateur
+                    </button>
+                </form>
+
+                <!-- Suppression définitive du compte -->
+                <form method="post"
+                    action="{% url 'admin_delete_user' row.user.id %}"
+                    onsubmit="return confirm('ATTENTION : cette suppression est définitive. Confirmer la suppression de ce compte ?');">
+                    {% csrf_token %}
+                    <button class="admin-button button-danger" type="submit">
+                        Supprimer le compte
+                    </button>
+                </form>
+
             </div>
-        {% else %}<span class="admin-muted">Action protégée</span>{% endif %}
+        {% else %}
+            <span class="admin-muted">Action protégée</span>
+        {% endif %}
     </td>
+
 </tr>
 {% empty %}<tr><td colspan="4" class="admin-empty-cell">Aucun compte correspondant.</td></tr>{% endfor %}
 </tbody></table></div></div>

@@ -1,0 +1,74 @@
+{% extends 'accounts/admin_base.html' %}
+
+{% block title %}Paramètres | Administration{% endblock %}
+
+{% block page_heading %}Paramètres généraux{% endblock %}
+
+{% block admin_content %}
+
+<section class="admin-panel">
+
+    <div class="admin-panel-heading">
+        <div>
+            <span class="admin-kicker">CONFIGURATION</span>
+            <h2>Récupération du mot de passe</h2>
+        </div>
+    </div>
+
+    <p>
+        Autorise ou désactive la récupération du mot de passe
+        par e-mail pour les utilisateurs.
+    </p>
+
+    {% if config.password_recovery_enabled %}
+
+        <p class="admin-status status-success">
+            Activée
+        </p>
+
+        <form method="post">
+            {% csrf_token %}
+
+            <button
+                type="submit"
+                name="password_recovery"
+                value="disable"
+                class="admin-button"
+            >
+                Désactiver la récupération
+            </button>
+        </form>
+
+    {% else %}
+
+        <p class="admin-status status-pending">
+            Désactivée
+        </p>
+
+        <form method="post">
+            {% csrf_token %}
+
+            <button
+                type="submit"
+                name="password_recovery"
+                value="enable"
+                class="admin-button"
+            >
+                Activer la récupération
+            </button>
+        </form>
+
+    {% endif %}
+
+    <p>
+        L'envoi réel des e-mails nécessite une configuration
+        préalable du serveur de messagerie.
+    </p>
+
+    <small>
+        Dernière modification : {{ config.updated_at|date:"d/m/Y H:i" }}
+    </small>
+
+</section>
+
+{% endblock %}

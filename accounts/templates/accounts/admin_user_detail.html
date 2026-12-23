@@ -1,0 +1,209 @@
+
+{% extends 'accounts/admin_base.html' %}
+
+{% block title %}Fiche utilisateur — Administration{% endblock %}
+{% block page_heading %}Fiche utilisateur{% endblock %}
+
+{% block admin_content %}
+
+<section class="admin-page-intro">
+    <div>
+        <span class="admin-kicker">GESTION DES MEMBRES</span>
+        <h2>{{ target_user.username }}</h2>
+        <p>Informations et activité du compte utilisateur.</p>
+    </div>
+
+    <a href="{% url 'admin_users' %}" class="admin-button">
+        Retour aux utilisateurs
+    </a>
+</section>
+
+<div class="admin-panel">
+    <h3>Informations du compte</h3>
+
+    <div class="admin-detail-grid">
+        <div>
+            <strong>Nom d'utilisateur</strong>
+            <p>{{ target_user.username }}</p>
+        </div>
+
+        <div>
+            <strong>Adresse e-mail</strong>
+            <p>{{ target_user.email|default:"Non renseignée" }}</p>
+        </div>
+
+        <div>
+            <strong>Prénom</strong>
+            <p>{{ target_user.first_name|default:"Non renseigné" }}</p>
+        </div>
+
+        <div>
+            <strong>Nom</strong>
+            <p>{{ target_user.last_name|default:"Non renseigné" }}</p>
+        </div>
+
+        <div>
+            <strong>Date d'inscription</strong>
+            <p>{{ target_user.date_joined|date:"d/m/Y à H:i" }}</p>
+        </div>
+
+        <div>
+            <strong>Dernière connexion</strong>
+            <p>
+                {% if target_user.last_login %}
+                    {{ target_user.last_login|date:"d/m/Y à H:i" }}
+                {% else %}
+                    Jamais connecté
+                {% endif %}
+            </p>
+        </div>
+
+        <div>
+            <strong>État du compte</strong>
+            <p>
+                {% if target_user.is_superuser or target_user.is_staff %}
+                    Administrateur
+                {% elif not target_user.is_active %}
+                    Désactivé
+                {% elif target_profile.is_suspended %}
+                    Suspendu
+                {% else %}
+                    Actif
+                {% endif %}
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="admin-panel">
+    <h3>Profil du membre</h3>
+
+    <div class="admin-detail-grid">
+        <div>
+            <strong>Visibilité du profil</strong>
+            <p>{% if target_profile.is_public %}Public{% else %}Privé{% endif %}</p>
+        </div>
+
+        <div>
+            <strong>Ville</strong>
+            <p>{{ target_profile.city|default:"Non renseignée" }}</p>
+        </div>
+
+        <div>
+            <strong>Profession</strong>
+            <p>{{ target_profile.job|default:"Non renseignée" }}</p>
+        </div>
+
+        <div>
+            <strong>Centres d'intérêt</strong>
+            <p>{{ target_profile.interests|default:"Non renseignés" }}</p>
+        </div>
+
+        <div>
+            <strong>Biographie</strong>
+            <p>{{ target_profile.bio|default:"Aucune biographie" }}</p>
+        </div>
+    </div>
+</div>
+
+<div class="admin-panel">
+    <h3>Publications ({{ articles|length }})</h3>
+
+    {% for article in articles %}
+        <div class="admin-reported-content">
+            <strong>{{ article.title }}</strong>
+            <p>{{ article.content|truncatechars:250 }}</p>
+            <small>
+                {{ article.created_at|date:"d/m/Y à H:i" }}
+                ·
+                {% if article.is_blocked %}Bloquée{% else %}Non bloquée{% endif %}
+            </small>
+        </div>
+    {% empty %}
+        <p class="admin-muted">Aucune publication.</p>
+    {% endfor %}
+</div>
+
+<div class="admin-panel">
+    <h3>Commentaires ({{ comments|length }})</h3>
+
+    {% for comment in comments %}
+        <div class="admin-reported-content">
+            <p>{{ comment.content|truncatechars:250 }}</p>
+            <small>
+                Publication : {{ comment.article.title }}
+                · {{ comment.created_at|date:"d/m/Y à H:i" }}
+                {% if comment.is_deleted %} · Supprimé{% endif %}
+            </small>
+        </div>
+    {% empty %}
+        <p class="admin-muted">Aucun commentaire.</p>
+    {% endfor %}
+</div>
+
+<div class="admin-panel">
+    <h3>Signalements concernant le profil ({{ profile_reports|length }})</h3>
+
+    {% for report in profile_reports %}
+        <div class="admin-reported-content">
+            <strong>Signalé par {{ report.reporter.username }}</strong>
+            <p>{{ report.reason|truncatechars:250 }}</p>
+            <small>
+                {{ report.created_at|date:"d/m/Y à H:i" }}
+                · {{ report.get_status_display }}
+            </small>
+        </div>
+    {% empty %}
+        <p class="admin-muted">Aucun signalement concernant ce profil.</p>
+    {% endfor %}
+</div>
+
+<div class="admin-panel">
+    <h3>Signalements concernant les publications ({{ article_reports|length }})</h3>
+
+    {% for report in article_reports %}
+        <div class="admin-reported-content">
+            <strong>Publication : {{ report.article.title }}</strong>
+            <p>{{ report.reason|truncatechars:250 }}</p>
+            <small>
+                Signalé par {{ report.reporter.username }}
+                · {{ report.created_at|date:"d/m/Y à H:i" }}
+                · {{ report.get_status_display }}
+            </small>
+        </div>
+    {% empty %}
+        <p class="admin-muted">Aucun signalement concernant les publications.</p>
+    {% endfor %}
+</div>
+
+
+<div class="admin-panel">
+    <h3>Signalements concernant les commentaires ({{ comment_reports|length }})</h3>
+
+    {% for report in comment_reports %}
+        <div class="admin-reported-content">
+            <strong>Commentaire signalé</strong>
+
+            {% if report.comment %}
+                <p>{{ report.comment.content|truncatechars:300 }}</p>
+                <small>
+                    Publication : {{ report.comment.article.title|default:"Publication sans titre" }}
+                </small>
+            {% else %}
+                <p class="admin-muted">Le commentaire n'est plus disponible.</p>
+            {% endif %}
+
+            <p>{{ report.reason|truncatechars:250 }}</p>
+
+            <small>
+                Signalé par {{ report.reporter.username }}
+                · {{ report.created_at|date:"d/m/Y à H:i" }}
+                · {{ report.get_status_display }}
+            </small>
+        </div>
+    {% empty %}
+        <p class="admin-muted">Aucun signalement concernant les commentaires.</p>
+    {% endfor %}
+</div>
+
+{% endblock %}

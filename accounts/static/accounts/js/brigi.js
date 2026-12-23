@@ -427,8 +427,10 @@ document.addEventListener('click', (event) => {
 // Mise à jour sans rechargement de la page.
 // ==========================================================
 
+
 document.addEventListener('submit', async (event) => {
 
+    // Récupère uniquement les formulaires de J'aime.
     const form = event.target.closest('.like-ajax-form');
 
     if (!form) return;
@@ -449,6 +451,7 @@ document.addEventListener('submit', async (event) => {
 
     try {
 
+        // Envoie la demande au serveur Django.
         const response = await fetch(form.action, {
             method: 'POST',
             body: new FormData(form),
@@ -461,10 +464,12 @@ document.addEventListener('submit', async (event) => {
         const data = await response.json();
 
         if (!response.ok || !data.ok) {
-            throw new Error('Impossible de modifier le J’aime.');
+            throw new Error(
+                data.error || "Impossible de modifier le J'aime."
+            );
         }
 
-        // Actualise l'apparence du bouton.
+        // Met à jour l'apparence du bouton.
         button.classList.toggle('is-liked', data.liked);
 
         button.setAttribute(
@@ -472,19 +477,36 @@ document.addEventListener('submit', async (event) => {
             String(data.liked)
         );
 
+        // Met à jour le texte du bouton.
         if (label) {
             label.textContent = data.liked ? 'Aimé' : "J'aime";
         }
 
-        // Actualise le compteur.
-        const countElement = articleCard.querySelector('[data-like-count]');
+        // Détecte si la publication est une vidéo verticale.
+        const isVideo = Boolean(
+            form.closest('.article-card-video')
+        );
 
-        if (countElement) {
-            countElement.textContent =
-                `👍 ${data.total_likes} J'aime`;
-        }
+        // Actualise tous les compteurs de cette publication.
+        articleCard.querySelectorAll('[data-like-count]').forEach(
+            (countElement) => {
 
-        // Affiche ou masque le cœur à partir de 10 J'aime.
+                if (isVideo) {
+
+                    // Vidéo : nombre uniquement.
+                    countElement.textContent = data.total_likes;
+
+                } else {
+
+                    // Publication classique : compteur complet.
+                    countElement.textContent =
+                        `👍 ${data.total_likes} J'aime`;
+
+                }
+            }
+        );
+
+        // Affiche ou masque le cœur des publications populaires.
         const heart = articleCard.querySelector('[data-popular-heart]');
 
         if (heart) {
@@ -492,6 +514,8 @@ document.addEventListener('submit', async (event) => {
         }
 
     } catch (error) {
+
+        console.error('Erreur J’aime AJAX :', error);
 
         window.alert(error.message);
 
@@ -503,6 +527,7 @@ document.addEventListener('submit', async (event) => {
     }
 
 });
+
 
 // ==========================================================
 // GALERIE DES PUBLICATIONS — AGRANDISSEMENT DES IMAGES
@@ -542,3 +567,65 @@ if (brigiImageLightbox) {
         }
     });
 }
+
+
+// ==========================================================
+// PARTAGE AJAX DES PUBLICATIONS
+// ==========================================================
+
+document.addEventListener("submit", async function (event) {
+
+    const form = event.target.closest(".share-ajax-form");
+
+    if (!form) return;
+
+    event.preventDefault();
+
+    const button = form.querySelector('button[type="submit"]');
+
+    if (button && button.disabled) return;
+
+    if (button) button.disabled = true;
+
+    try {
+
+        const response = await fetch(form.action, {
+            method: "POST",
+            body: new FormData(form),
+            headers: {
+                "X-Requested-With": "XMLHttpRequest"
+            }
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Partage impossible.");
+        }
+
+        // Actualise le compteur de partage.
+        const counter = form.querySelector("[data-share-count]");
+
+        if (counter) {
+            counter.textContent = data.total_shares;
+        }
+
+        // Indique que la publication a déjà été partagée.
+        if (button) {
+            button.title = data.message;
+            button.classList.add("is-shared");
+        }
+
+    } catch (error) {
+
+        console.error("Erreur de partage :", error);
+
+        alert("Impossible de partager cette publication.");
+
+    } finally {
+
+        if (button) button.disabled = false;
+
+    }
+
+});
