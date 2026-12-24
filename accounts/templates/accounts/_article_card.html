@@ -388,6 +388,8 @@
                                         method="POST"
                                         action="{% url 'share_article' article.id %}"
                                         class="video-action-form share-ajax-form"
+                                        data-share-url="{% url 'article_detail' article.id %}"
+                                        data-share-title="Publication sur Brigi + Chat"
                                     >
 
                                         {% csrf_token %}

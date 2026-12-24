@@ -569,8 +569,9 @@ if (brigiImageLightbox) {
 }
 
 
+
 // ==========================================================
-// PARTAGE AJAX DES PUBLICATIONS
+// PARTAGE NATIF DES PUBLICATIONS
 // ==========================================================
 
 document.addEventListener("submit", async function (event) {
@@ -589,12 +590,57 @@ document.addEventListener("submit", async function (event) {
 
     try {
 
+        // Construit le lien public de la publication.
+        const shareUrl = new URL(
+            form.dataset.shareUrl || window.location.href,
+            window.location.origin
+        ).href;
+
+        const shareData = {
+            title: form.dataset.shareTitle || "Brigi + Chat",
+            text: "Découvre cette publication sur Brigi + Chat.",
+            url: shareUrl
+        };
+
+        // Ouvre le menu natif de partage si le navigateur le permet.
+        if (navigator.share) {
+
+            try {
+
+                // Important : appeler le partage avant toute attente réseau.
+                await navigator.share(shareData);
+
+            } catch (shareError) {
+
+                // L'utilisateur a simplement fermé le menu.
+                if (shareError.name === "AbortError") {
+                    return;
+                }
+
+                throw shareError;
+            }
+
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+
+            // Solution de remplacement : copie le lien.
+            await navigator.clipboard.writeText(shareUrl);
+
+            alert("Lien de la publication copié !");
+
+        } else {
+
+            // Dernier recours pour les navigateurs anciens.
+            window.prompt("Copiez le lien de cette publication :", shareUrl);
+        }
+
+        // Enregistre le partage sur Brigi + Chat.
         const response = await fetch(form.action, {
             method: "POST",
             body: new FormData(form),
             headers: {
                 "X-Requested-With": "XMLHttpRequest"
-            }
+            },
+            credentials: "same-origin"
         });
 
         const data = await response.json();
@@ -603,14 +649,14 @@ document.addEventListener("submit", async function (event) {
             throw new Error(data.message || "Partage impossible.");
         }
 
-        // Actualise le compteur de partage.
+        // Actualise le compteur.
         const counter = form.querySelector("[data-share-count]");
 
         if (counter) {
             counter.textContent = data.total_shares;
         }
 
-        // Indique que la publication a déjà été partagée.
+        // Indique que la publication a été partagée.
         if (button) {
             button.title = data.message;
             button.classList.add("is-shared");
