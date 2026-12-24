@@ -675,3 +675,178 @@ document.addEventListener("submit", async function (event) {
     }
 
 });
+
+
+
+// ==========================================================
+// RÉCEPTION AUTOMATIQUE DES MESSAGES PRIVÉS — AJAX
+// Interroge le serveur toutes les 4 secondes sans recharger
+// la page et actualise les accusés de lecture.
+// ==========================================================
+
+document.addEventListener('DOMContentLoaded', () => {
+    const history = document.querySelector(
+        '[data-chat-history][data-poll-url]'
+    );
+
+    // Cette fonctionnalité concerne uniquement les conversations privées.
+    if (!history) {
+        return;
+    }
+
+    const pollUrl = history.dataset.pollUrl;
+    let pollingInProgress = false;
+
+    async function pollPrivateMessages() {
+        if (pollingInProgress || document.hidden) {
+            return;
+        }
+
+        pollingInProgress = true;
+
+        try {
+            // Identifie le dernier message déjà présent dans la conversation.
+            const existingMessages = Array.from(
+                history.querySelectorAll('[data-chat-message]')
+            );
+
+            const lastMessage = existingMessages.reduce(
+                (latest, message) => {
+                    const date = message.dataset.messageCreatedAt || '';
+
+                    if (!latest || date > latest) {
+                        return date;
+                    }
+
+                    return latest;
+                },
+                ''
+            );
+
+            const url = new URL(pollUrl, window.location.origin);
+
+            if (lastMessage) {
+                url.searchParams.set('after', lastMessage);
+            }
+
+            const response = await fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+
+            if (!data.ok) {
+                return;
+            }
+
+            // Vérifie si l'utilisateur consulte déjà le bas de la conversation.
+            const distanceFromBottom =
+                history.scrollHeight -
+                history.scrollTop -
+                history.clientHeight;
+
+            const shouldScroll =
+                distanceFromBottom < 150;
+
+            // Supprime le message d'accueil si de nouveaux messages arrivent.
+            if (data.messages_html && data.messages_html.trim()) {
+                history.querySelector('.chat-empty')?.remove();
+
+                // Insère uniquement les messages qui ne sont pas déjà présents.
+                const temporaryContainer = document.createElement('div');
+                temporaryContainer.innerHTML = data.messages_html;
+
+                temporaryContainer.querySelectorAll(
+                    '[data-chat-message]'
+                ).forEach((message) => {
+                    const messageId = message.dataset.messageId;
+
+                    if (
+                        messageId &&
+                        !history.querySelector(
+                            `[data-message-id="${messageId}"]`
+                        )
+                    ) {
+                        const row = message.closest('.chat-message-row');
+
+                        if (row) {
+                            history.appendChild(row);
+                        }
+                    }
+                });
+
+                // Respecte le mécanisme d'expiration déjà existant.
+                if (typeof brigiHideExpiredMessages === 'function') {
+                    brigiHideExpiredMessages();
+                }
+
+                // Descend uniquement si l'utilisateur était déjà en bas.
+                if (shouldScroll) {
+                    history.scrollTop = history.scrollHeight;
+                }
+            }
+
+            // Actualise les accusés de lecture des messages envoyés.
+            if (Array.isArray(data.receipts)) {
+                data.receipts.forEach((receiptData) => {
+                    const message = history.querySelector(
+                        `[data-message-id="${receiptData.message_id}"]`
+                    );
+
+                    if (!message) {
+                        return;
+                    }
+
+                    const receiptContainer = message.querySelector(
+                        '.read-receipts'
+                    );
+
+                    if (!receiptContainer) {
+                        return;
+                    }
+
+                    receiptContainer.replaceChildren();
+
+                    if (
+                        Array.isArray(receiptData.readers) &&
+                        receiptData.readers.length > 0
+                    ) {
+                        receiptData.readers.forEach((reader) => {
+                            const line = document.createElement('small');
+                            line.textContent =
+                                `Lu par ${reader.username} · ${reader.read_at}`;
+
+                            receiptContainer.appendChild(line);
+                        });
+                    } else {
+                        const line = document.createElement('small');
+                        line.textContent = 'Envoyé · pas encore lu';
+                        receiptContainer.appendChild(line);
+                    }
+                });
+            }
+
+        } catch (error) {
+            console.error(
+                'Erreur de réception automatique des messages :',
+                error
+            );
+        } finally {
+            pollingInProgress = false;
+        }
+    }
+
+    // Première vérification immédiate.
+    pollPrivateMessages();
+
+    // Vérification automatique toutes les 4 secondes.
+    window.setInterval(pollPrivateMessages, 4000);
+});

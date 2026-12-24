@@ -4629,6 +4629,132 @@ def edit_message(request, message_id):
     )
 
 
+# ==========================================================
+# RÉCEPTION AUTOMATIQUE DES MESSAGES PRIVÉS — AJAX
+# ==========================================================
+
+@login_required
+@active_account_required
+@require_GET
+def poll_private_messages(request, username):
+    """Récupère les nouveaux messages d'une conversation privée."""
+
+    other_user = get_object_or_404(User, username=username)
+
+    if other_user == request.user:
+        return JsonResponse(
+            {'ok': False, 'error': 'Conversation invalide.'},
+            status=400
+        )
+
+    # Reconstruit la conversation en respectant les messages masqués.
+    conversation_state = ConversationState.objects.filter(
+        user=request.user,
+        peer=other_user,
+        group__isnull=True
+    ).first()
+
+    conversation_query = Message.objects.filter(
+        group__isnull=True
+    ).filter(
+        Q(sender=request.user, recipient=other_user)
+        | Q(sender=other_user, recipient=request.user)
+    ).exclude(
+        hidden_for_users__user=request.user
+    )
+
+    # Respecte l'effacement de conversation propre à cet utilisateur.
+    if conversation_state and conversation_state.cleared_at:
+        conversation_query = conversation_query.filter(
+            created_at__gt=conversation_state.cleared_at
+        )
+
+    # Supprime les messages expirés avant de les transmettre.
+    purge_expired_messages(conversation_query)
+
+    # Met à jour la livraison et la lecture à chaque interrogation.
+    mark_messages_delivered(
+        conversation_query.filter(
+            sender=other_user,
+            recipient=request.user
+        )
+    )
+    mark_messages_read_for_user(conversation_query, request.user)
+
+    # Récupère les messages à partir de la date du dernier affiché.
+    after_value = request.GET.get('after', '').strip()
+    after_datetime = None
+
+    if after_value:
+        from django.utils.dateparse import parse_datetime
+        after_datetime = parse_datetime(after_value)
+
+        if after_datetime and timezone.is_naive(after_datetime):
+            after_datetime = timezone.make_aware(after_datetime)
+
+    new_messages_query = conversation_query
+
+    if after_datetime:
+        new_messages_query = new_messages_query.filter(
+            created_at__gte=after_datetime
+        )
+
+    # Limite les résultats pour éviter des réponses trop volumineuses.
+    new_messages = list(
+        new_messages_query
+        .select_related('sender', 'sender__profile')
+        .prefetch_related('read_receipts__user')
+        .order_by('-created_at')[:50]
+    )
+
+    new_messages.reverse()
+
+    # Réutilise exactement le même rendu que l'historique initial.
+    messages_html = ''.join(
+        render_to_string(
+            'accounts/partials/private_message_item.html',
+            {
+                'message': message,
+                'current_user': request.user,
+            },
+            request=request
+        )
+        for message in new_messages
+    )
+
+    # Actualise les accusés de lecture des messages envoyés.
+    own_messages = (
+        conversation_query
+        .filter(sender=request.user, recipient=other_user)
+        .prefetch_related('read_receipts__user')
+        .order_by('-created_at')[:50]
+    )
+
+    receipts = []
+
+    for message in own_messages:
+        readers = [
+            {
+                'username': receipt.user.username,
+                'read_at': timezone.localtime(
+                    receipt.read_at
+                ).strftime('%d/%m %H:%M')
+            }
+            for receipt in message.read_receipts.all()
+        ]
+
+        receipts.append({
+            'message_id': str(message.id),
+            'readers': readers,
+        })
+
+    return JsonResponse({
+        'ok': True,
+        'messages_html': messages_html,
+        'receipts': receipts,
+    })
+
+
 @login_required
 @active_account_required
 @require_POST

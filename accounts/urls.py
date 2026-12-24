@@ -95,6 +95,7 @@ urlpatterns = [
 
     # Messagerie privée et groupes
     path('messages/<str:username>/', views.private_conversation, name='private_conversation'),
+    path('messages/<str:username>/poll/', views.poll_private_messages, name='poll_private_messages'),
     path('messages/<str:username>/send/', views.send_private_message, name='send_private_message'),
     path('messages/<str:username>/ephemeral-settings/', views.update_private_ephemeral_settings, name='update_private_ephemeral_settings'),
     path('groups/<uuid:group_id>/messages/send/', views.send_group_message, name='send_group_message'),
