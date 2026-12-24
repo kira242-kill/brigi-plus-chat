@@ -136,28 +136,24 @@ def user_is_admin(user):
     )
 
 
+
 def user_is_suspended(user):
     """
-    Vérifie si le compte possède un profil suspendu,
-    sans créer automatiquement un profil manquant.
+    Vérifie si un utilisateur possède une suspension
+    dont la date de fin n'est pas encore dépassée.
     """
 
-    # Un utilisateur non authentifié ne possède pas
-    # de statut de suspension à vérifier ici.
+    # Un utilisateur non authentifié ne peut pas être suspendu ici.
     if not user.is_authenticated:
         return False
 
-    # Recherche uniquement le statut de suspension.
-    # Aucun profil n'est créé si celui-ci n'existe pas.
-    is_suspended = Profile.objects.filter(
-        user=user
-    ).values_list(
-        'is_suspended',
-        flat=True
-    ).first()
+    # Vérifie directement la date de fin de suspension en base.
+    # Un profil absent ou une suspension expirée ne bloque pas le compte.
+    return Profile.objects.filter(
+        user=user,
+        suspended_until__gt=timezone.now()
+    ).exists()
 
-    # Un profil absent est considéré comme non suspendu.
-    return bool(is_suspended)
 
 
 def article_is_visible_to_user(article, user):
