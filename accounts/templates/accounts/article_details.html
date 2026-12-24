@@ -43,7 +43,7 @@
             {% endfor %}
         </div>
     {% endif %}
-    
+
     {% if article.video %}
         <div class="post-media post-video detail-video-container">
             <video
@@ -74,12 +74,25 @@
             <form method="POST" action="{% url 'toggle_like' article.id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="post-action{% if is_liked %} is-liked{% endif %}"><span>👍</span>{% if is_liked %}Aimé{% else %}J'aime{% endif %}</button></form>
         {% else %}<a class="post-action" href="{% url 'login' %}"><span>👍</span> J'aime</a>{% endif %}
         <a class="post-action" href="#comments"><span>▢</span> Commentaires</a>
+
         {% if article.allow_repost and article.visibility == 'public' %}
-            <form method="POST" action="{% url 'share_article' article.id %}">
+
+            <form
+                method="POST"
+                action="{% url 'share_article' article.id %}"
+                class="share-ajax-form"
+                data-share-url="{% url 'article_detail' article.id %}"
+                data-share-title="Publication sur Brigi + Chat"
+            >
                 {% csrf_token %}
-                <button class="post-action" type="submit">↗ Partager</button>
+
+                <button class="post-action" type="submit">
+                    ↗ Partager
+                </button>
             </form>
+
         {% endif %}
+
 
         {% if user.is_authenticated and user != article.author and article.visibility == 'public' %}
             <details class="report-composer">

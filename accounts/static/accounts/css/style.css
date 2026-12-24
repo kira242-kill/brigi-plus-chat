@@ -3871,8 +3871,25 @@ body.comments-modal-open {
 .video-feed-author-top {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 9px;
+    width: 100%;
+    min-width: 0;
+}
+
+.video-author-link {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.video-follow-form {
+    display: inline-flex;
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.video-follow-button {
+    white-space: nowrap;
 }
 
 .video-author-link {
@@ -4040,8 +4057,27 @@ body.comments-modal-open {
     transform: scale(1.06);
 }
 
+/* Le bouton reste blanc même lorsque la publication est aimée */
 .video-action-button.is-liked {
-    color: #ff5577;
+    color: #fff;
+}
+
+/* Le pouce reste toujours jaune */
+.video-action-button .video-like-thumb {
+    color: #ffca28;
+}
+
+/* Cœur rouge réservé aux publications populaires */
+.video-like-popularity-heart {
+    color: #ff3b5c;
+    font-size: 1rem;
+    line-height: 0.85;
+    font-weight: 900;
+}
+
+/* Masquage réel du cœur sous 10 J'aime */
+.video-like-popularity-heart[hidden] {
+    display: none !important;
 }
 
 .video-action-icon {

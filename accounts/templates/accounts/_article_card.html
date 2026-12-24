@@ -297,7 +297,8 @@
 
                             <div class="video-feed-actions">
 
-                                <!-- J'aime -->
+
+                                <!-- J'aime : lecteur vidéo de l'accueil -->
 
                                 {% if user.is_authenticated %}
 
@@ -306,7 +307,6 @@
                                         action="{% url 'toggle_like' article.id %}"
                                         class="like-ajax-form video-action-form"
                                     >
-
                                         {% csrf_token %}
 
                                         <input
@@ -322,7 +322,17 @@
                                             aria-pressed="{{ article.user_liked|yesno:'true,false' }}"
                                         >
 
-                                            <span class="video-action-icon" aria-hidden="true">♥</span>
+                                            <span
+                                                class="video-like-popularity-heart"
+                                                data-popular-heart
+                                                aria-hidden="true"
+                                                {% if article.total_likes < 10 %}hidden{% endif %}
+                                            >&#10084;</span>
+
+                                            <span
+                                                class="video-action-icon video-like-thumb"
+                                                aria-hidden="true"
+                                            >&#128077;</span>
 
                                             <span data-like-label>
                                                 {% if article.user_liked %}
@@ -332,12 +342,9 @@
                                                 {% endif %}
                                             </span>
 
-                                            <small data-like-count>
-                                                {{ article.total_likes }}
-                                            </small>
+                                            <small data-like-count>{{ article.total_likes }}</small>
 
                                         </button>
-
                                     </form>
 
                                 {% else %}
@@ -347,13 +354,21 @@
                                         href="{% url 'login' %}"
                                     >
 
-                                        <span class="video-action-icon" aria-hidden="true">♥</span>
+                                        <span
+                                            class="video-like-popularity-heart"
+                                            data-popular-heart
+                                            aria-hidden="true"
+                                            {% if article.total_likes < 10 %}hidden{% endif %}
+                                        >&#10084;</span>
+
+                                        <span
+                                            class="video-action-icon video-like-thumb"
+                                            aria-hidden="true"
+                                        >&#128077;</span>
 
                                         <span>J'aime</span>
 
-                                        <small data-like-count>
-                                            {{ article.total_likes }}
-                                        </small>
+                                        <small data-like-count>{{ article.total_likes }}</small>
 
                                     </a>
 
