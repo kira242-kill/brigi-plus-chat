@@ -112,6 +112,8 @@ urlpatterns = [
     path('messages/<str:username>/clear/', views.clear_private_conversation, name='clear_private_conversation'),
     path('groups/<uuid:group_id>/clear/', views.clear_group_conversation, name='clear_group_conversation'),
     path('messages/', views.inbox_view, name='inbox'),
+    path('messages/unread-count/', views.unread_messages_count, name='unread_messages_count'),
+
 
     # Notifications
     path('notifications/', views.notification_list, name='notifications'),

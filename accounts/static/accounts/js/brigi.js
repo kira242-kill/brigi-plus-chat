@@ -1085,3 +1085,80 @@ document.addEventListener('DOMContentLoaded', () => {
     window.setInterval(pollGroupMessages, 4000);
 
 });
+
+// ==========================================================
+// COMPTEUR AUTOMATIQUE DES MESSAGES NON LUS
+// Actualisation toutes les 5 secondes.
+// ==========================================================
+
+document.addEventListener('DOMContentLoaded', () => {
+
+    const messageLink = document.querySelector(
+        '[data-message-unread-url]'
+    );
+
+    const badge = document.querySelector(
+        '[data-message-unread-badge]'
+    );
+
+    // Arrêter si la navigation Messages n'existe pas.
+    if (!messageLink || !badge) {
+        return;
+    }
+
+    const counterUrl = messageLink.dataset.messageUnreadUrl;
+
+    // Récupération du compteur depuis le serveur.
+    async function updateUnreadMessagesCount() {
+        try {
+            const response = await fetch(counterUrl, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+            const count = Number(data.unread_count);
+
+            if (!Number.isFinite(count) || count < 0) {
+                return;
+            }
+
+            // Afficher ou masquer le badge.
+            if (count > 0) {
+                badge.textContent = count > 99 ? '99+' : String(count);
+                badge.style.display = 'block';
+            } else {
+                badge.textContent = '';
+                badge.style.display = 'none';
+            }
+
+            // Mettre à jour l'accessibilité.
+            messageLink.setAttribute(
+                'aria-label',
+                count > 0
+                    ? `Messages, ${count} non lus`
+                    : 'Messages'
+            );
+
+        } catch (error) {
+            console.error(
+                'Erreur du compteur des messages :',
+                error
+            );
+        }
+    }
+
+    // Première actualisation.
+    updateUnreadMessagesCount();
+
+    // Actualisation automatique toutes les 5 secondes.
+    window.setInterval(updateUnreadMessagesCount, 5000);
+
+});

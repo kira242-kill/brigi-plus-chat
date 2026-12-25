@@ -4579,7 +4579,101 @@ def inbox_view(request):
         'active_filter': active_filter,
     })
 
+# ==========================================================
+# COMPTEUR DES MESSAGES NON LUS — PRIVÉS ET GROUPES
+# ==========================================================
 
+@login_required
+@active_account_required
+@require_GET
+def unread_messages_count(request):
+    """Retourne le nombre de messages non lus pour l'utilisateur connecté."""
+
+    now = timezone.now()
+    user = request.user
+    total_unread = 0
+
+    # Exclure les messages expirés.
+    active_messages = Message.objects.filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+    )
+
+    # Récupérer les dates d'effacement des conversations privées.
+    private_states = {
+        state.peer_id: state.cleared_at
+        for state in ConversationState.objects.filter(
+            user=user,
+            group__isnull=True
+        )
+    }
+
+    # Compter les messages privés reçus et non lus.
+    private_senders = active_messages.filter(
+        recipient=user,
+        group__isnull=True
+    ).exclude(
+        hidden_for_users__user=user
+    ).exclude(
+        read_receipts__user=user
+    ).values_list('sender_id', flat=True).distinct()
+
+    for sender_id in private_senders:
+        messages_query = active_messages.filter(
+            sender_id=sender_id,
+            recipient=user,
+            group__isnull=True
+        ).exclude(
+            hidden_for_users__user=user
+        ).exclude(
+            read_receipts__user=user
+        )
+
+        cleared_at = private_states.get(sender_id)
+
+        if cleared_at:
+            messages_query = messages_query.filter(
+                created_at__gt=cleared_at
+            )
+
+        total_unread += messages_query.count()
+
+    # Récupérer les dates d'effacement des conversations de groupe.
+    group_states = {
+        state.group_id: state.cleared_at
+        for state in ConversationState.objects.filter(
+            user=user,
+            group__isnull=False
+        )
+    }
+
+    # Compter les messages non lus dans chaque groupe.
+    groups = ChatGroup.objects.filter(
+        memberships__user=user
+    ).distinct()
+
+    for group in groups:
+        group_messages = active_messages.filter(
+            group=group
+        ).exclude(
+            hidden_for_users__user=user
+        ).exclude(
+            sender=user
+        ).exclude(
+            read_receipts__user=user
+        )
+
+        cleared_at = group_states.get(group.id)
+
+        if cleared_at:
+            group_messages = group_messages.filter(
+                created_at__gt=cleared_at
+            )
+
+        total_unread += group_messages.count()
+
+    return JsonResponse({
+        'unread_count': total_unread
+    })
 
 
 # ==========================================================
