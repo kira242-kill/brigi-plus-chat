@@ -1,0 +1,346 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Découverte | Brigi + Chat</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #080d18;
+            color: white;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        /* Barre supérieure fixe */
+        .discovery-header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 65px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(8, 13, 24, 0.95);
+            z-index: 100;
+            border-bottom: 1px solid #26354d;
+        }
+
+        .discovery-close {
+            position: absolute;
+            left: 20px;
+            color: white;
+            text-decoration: none;
+            font-size: 26px;
+        }
+
+        .discovery-tabs {
+            display: flex;
+            gap: 22px;
+            align-items: center;
+        }
+
+        .discovery-tabs a {
+            color: #aab5c8;
+            text-decoration: none;
+            font-weight: bold;
+            padding: 10px 0;
+        }
+
+        .discovery-tabs a.active {
+            color: #ffffff;
+            border-bottom: 3px solid #48aaff;
+        }
+
+        /* Défilement vertical */
+        .discovery-feed {
+            height: calc(100dvh - 65px);
+            margin-top: 65px;
+            overflow-y: auto;
+            scroll-snap-type: y mandatory;
+            scrollbar-width: none;
+        }
+
+        .discovery-feed::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* Une publication par écran */
+        .discovery-post {
+            position: relative;
+            width: 100%;
+            height: calc(100dvh - 65px);
+            scroll-snap-align: start;
+            scroll-snap-stop: always;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000;
+        }
+
+        .discovery-media {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        /* Galerie défilante horizontalement */
+        .discovery-gallery {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            scrollbar-width: none;
+        }
+
+        .discovery-gallery::-webkit-scrollbar {
+            display: none;
+        }
+
+        .discovery-gallery img {
+            flex: 0 0 100%;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            scroll-snap-align: start;
+        }
+
+        /* Informations de la publication */
+        .discovery-info {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 60px 24px 25px;
+            background: linear-gradient(
+                transparent,
+                rgba(0, 0, 0, 0.85)
+            );
+            pointer-events: none;
+        }
+
+        .discovery-info a {
+            color: white;
+            text-decoration: none;
+            pointer-events: auto;
+        }
+
+        .discovery-info h3 {
+            margin-bottom: 8px;
+        }
+
+        .discovery-info p {
+            margin-top: 8px;
+            line-height: 1.5;
+        }
+
+        /* Boutons d'interaction */
+        .discovery-actions {
+            position: absolute;
+            right: 18px;
+            bottom: 140px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .discovery-actions a {
+            color: white;
+            text-decoration: none;
+            background: rgba(25, 35, 55, 0.85);
+            padding: 12px;
+            border-radius: 50px;
+        }
+
+        /* Fil vide */
+        .empty-feed {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            padding: 25px;
+        }
+
+        /* Adaptation mobile */
+        @media (max-width: 600px) {
+            .discovery-tabs {
+                gap: 12px;
+                font-size: 13px;
+                margin-left: 30px;
+            }
+
+            .discovery-close {
+                left: 10px;
+            }
+
+            .discovery-info {
+                padding: 45px 15px 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Navigation fixe -->
+    <header class="discovery-header">
+
+        <a href="{% url 'accounts_home' %}"
+           class="discovery-close"
+           title="Retour à l'accueil">
+            ×
+        </a>
+
+        <nav class="discovery-tabs">
+
+            <a href="{% url 'discovery' %}?scope=all&media_type=all"
+               class="{% if feed_scope == 'all' and media_type == 'all' %}active{% endif %}">
+                Tout
+            </a>
+
+            <a href="{% url 'discovery' %}?scope=all&media_type=images"
+               class="{% if media_type == 'images' %}active{% endif %}">
+                Images
+            </a>
+
+            <a href="{% url 'discovery' %}?scope=all&media_type=videos"
+               class="{% if media_type == 'videos' %}active{% endif %}">
+                Vidéos
+            </a>
+
+            {% if user.is_authenticated %}
+                <a href="{% url 'discovery' %}?scope=following&media_type=all"
+                   class="{% if feed_scope == 'following' %}active{% endif %}">
+                    Abonnements
+                </a>
+            {% endif %}
+
+        </nav>
+    </header>
+
+    <!-- Fil immersif -->
+    <main class="discovery-feed">
+
+        {% for article in discovery_articles %}
+
+            <section class="discovery-post">
+
+                {% if article.video %}
+
+                    <video class="discovery-media"
+                           src="{% url 'article_video' article.pk %}"
+                           controls
+                           playsinline
+                           loop
+                           preload="metadata">
+                    </video>
+
+                {% elif article.gallery_images.all %}
+
+                    <div class="discovery-gallery">
+
+                        {% for gallery_image in article.gallery_images.all %}
+
+                            <img class="discovery-media"
+                                 src="{% url 'article_gallery_image' article.pk gallery_image.pk %}"
+                                 alt="Image {{ forloop.counter }}"
+                                 loading="lazy">
+
+                        {% endfor %}
+
+                    </div>
+
+                {% elif article.image %}
+
+                    <img class="discovery-media"
+                         src="{% url 'article_image' article.pk %}"
+                         alt="{{ article.title }}">
+
+                {% endif %}
+
+                <!-- Informations communes à toutes les publications -->
+                <div class="discovery-info">
+
+                    <h3>@{{ article.author.username }}</h3>
+
+                    <a href="{% url 'article_detail' article.pk %}">
+                        <strong>{{ article.title }}</strong>
+                    </a>
+
+                    <p>{{ article.content|truncatechars:180 }}</p>
+
+                </div>
+
+                <!-- Accès aux interactions -->
+                <div class="discovery-actions">
+
+                    <a href="{% url 'article_detail' article.pk %}"
+                       title="Voir la publication">
+                        ❤️
+                    </a>
+
+                    <a href="{% url 'article_detail' article.pk %}"
+                       title="Commentaires">
+                        💬
+                    </a>
+
+                </div>
+
+            </section>
+
+        {% empty %}
+
+            <div class="empty-feed">
+                <div>
+                    <h2>Aucune publication disponible</h2>
+                    <p>Essaie une autre catégorie.</p>
+                </div>
+            </div>
+
+        {% endfor %}
+
+    </main>
+
+    <script>
+        // Lecture automatique de la vidéo visible.
+        const videos = document.querySelectorAll(
+            ".discovery-post video"
+        );
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                entries.forEach((entry) => {
+                    const video = entry.target;
+
+                    if (entry.isIntersecting) {
+                        video.play().catch(() => {});
+                    } else {
+                        video.pause();
+                    }
+                });
+            },
+            {
+                threshold: 0.75
+            }
+        );
+
+        videos.forEach((video) => {
+            observer.observe(video);
+        });
+    </script>
+
+</body>
+</html>

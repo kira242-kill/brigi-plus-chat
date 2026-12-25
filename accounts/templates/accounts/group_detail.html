@@ -289,7 +289,9 @@
         <section class="group-tab-panel"
                  data-group-panel="messages">
 
-            <div class="conversation-history" data-chat-history>
+            <div class="conversation-history"
+                data-chat-history
+                data-group-poll-url="{% url 'poll_group_messages' group.id %}">
 
                 {% for message in messages_list %}
 
@@ -298,6 +300,8 @@
                         <!-- MESSAGE ENVOYÉ PAR L'UTILISATEUR CONNECTÉ -->
 
                         <div class="chat-message-row own-message-row group-message-row"
+                             data-message-id="{{ message.id }}"
+                             data-message-created-at="{{ message.created_at|date:'Y-m-d\TH:i:s.uP' }}"
                              data-chat-message
                              {% if message.expires_at %}
                                  data-message-expires-at="{{ message.expires_at|date:'c' }}"
@@ -400,18 +404,16 @@
                                         Lectures : {{ message.read_receipts.count }}
                                     </summary>
 
-                                    {% for receipt in message.read_receipts.all %}
-
-                                        <small>
-                                            {{ receipt.user.username }}
-                                            · {{ receipt.read_at|date:"d/m H:i" }}
-                                        </small>
-
-                                    {% empty %}
-
-                                        <small>Aucune lecture enregistrée.</small>
-
-                                    {% endfor %}
+                                    <div data-group-receipts>
+                                        {% for receipt in message.read_receipts.all %}
+                                            <small>
+                                                {{ receipt.user.username }}
+                                                · {{ receipt.read_at|date:"d/m H:i" }}
+                                            </small>
+                                        {% empty %}
+                                            <small>Aucune lecture enregistrée.</small>
+                                        {% endfor %}
+                                    </div>
 
                                 </details>
 
@@ -501,6 +503,8 @@
                         <!-- MESSAGE ENVOYÉ PAR UN AUTRE MEMBRE -->
 
                         <div class="chat-message-row received-message-row group-message-row"
+                             data-message-id="{{ message.id }}"
+                             data-message-created-at="{{ message.created_at|date:'Y-m-d\TH:i:s.uP' }}"
                              data-chat-message
                              {% if message.expires_at %}
                                  data-message-expires-at="{{ message.expires_at|date:'c' }}"
@@ -630,18 +634,16 @@
                                         Lectures : {{ message.read_receipts.count }}
                                     </summary>
 
-                                    {% for receipt in message.read_receipts.all %}
-
-                                        <small>
-                                            {{ receipt.user.username }}
-                                            · {{ receipt.read_at|date:"d/m H:i" }}
-                                        </small>
-
-                                    {% empty %}
-
-                                        <small>Aucune lecture enregistrée.</small>
-
-                                    {% endfor %}
+                                    <div data-group-receipts>
+                                        {% for receipt in message.read_receipts.all %}
+                                            <small>
+                                                {{ receipt.user.username }}
+                                                · {{ receipt.read_at|date:"d/m H:i" }}
+                                            </small>
+                                        {% empty %}
+                                            <small>Aucune lecture enregistrée.</small>
+                                        {% endfor %}
+                                    </div>
 
                                 </details>
 

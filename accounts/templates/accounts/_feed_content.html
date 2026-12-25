@@ -73,6 +73,10 @@
                 <div class="feed-video-heading">
                     <h2>Vidéos</h2>
                     <p>Découvre les vidéos de la communauté.</p>
+                    <a class="btn"
+                        href="{% url 'discovery' %}?scope={{ feed_scope }}&media_type=videos">
+                            ⛶ Voir en plein écran
+                    </a>
                 </div>
                 <div class="feed-video-scroll">
                     {% for article in video_articles %}

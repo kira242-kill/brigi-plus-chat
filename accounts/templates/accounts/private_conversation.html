@@ -3,7 +3,103 @@
 {% load static %}
 
 {% block title %}Conversation avec {{ other_user.username }} | Brigi + Chat{% endblock %}
+{% block extra_css %}
+<style>
+    /* Masquer la navigation globale uniquement dans le chat privé */
+    body:has(.private-chat-shell) .site-header,
+    body:has(.private-chat-shell) .site-footer,
+    body:has(.private-chat-shell) .mobile-bottom-nav {
+        display: none !important;
+    }
 
+    /* Empêcher le défilement de la page entière */
+    body:has(.private-chat-shell) {
+        overflow: hidden;
+    }
+
+    /* Conversation privée en plein écran */
+    .private-chat-shell {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100dvh;
+        min-height: 0;
+        max-height: none;
+        max-width: none;
+        margin: 0;
+        border: none;
+        border-radius: 0;
+        z-index: 1000;
+    }
+
+    /* En-tête de la conversation */
+    .private-chat-shell .chat-topbar {
+        flex-shrink: 0;
+        min-height: 65px;
+    }
+
+    /* Seul l'historique défile */
+    .private-chat-shell .conversation-history {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    /* Barre de rédaction en bas */
+    .private-chat-shell .message-composer {
+        flex-shrink: 0;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+
+
+    /* Barre de rédaction : organisation des commandes */
+    .private-chat-shell .chat-compose-form {
+        display: flex;
+        align-items: flex-end;
+        gap: 9px;
+        width: 100%;
+        min-width: 0;
+    }
+
+    /* Zone de saisie */
+    .private-chat-shell .chat-input {
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 42px;
+        max-height: 130px;
+        resize: none;
+        overflow-y: auto;
+    }
+
+    /* Bouton des émojis */
+    .private-chat-shell .emoji-picker-toggle {
+        flex: 0 0 42px;
+        width: 42px;
+        height: 42px;
+    }
+
+    /* Panneau des émojis */
+    .private-chat-shell .emoji-picker-panel {
+        left: 8px;
+        bottom: calc(100% + 10px);
+        max-width: min(340px, calc(100vw - 24px));
+        max-height: min(360px, 55dvh);
+    }
+
+    /* Adaptation aux petits écrans */
+    @media (max-width: 600px) {
+        .private-chat-shell .message-composer {
+            padding-left: 10px;
+            padding-right: 10px;
+        }
+
+        .private-chat-shell .emoji-picker-grid {
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+        }
+    }
+
+</style>
+{% endblock %}
 {% block content %}
 
 {% if user.is_authenticated %}
@@ -252,4 +348,5 @@
 
 {% block extra_js %}
 <script src="{% static 'accounts/js/presence.js' %}"></script>
+<script src="{% static 'accounts/js/message-emoji-size.js' %}?v=20261224-1"></script>
 {% endblock %}

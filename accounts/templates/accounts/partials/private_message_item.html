@@ -6,7 +6,7 @@
         <article class="chat-message own-message"
                  data-chat-message
                  data-message-id="{{ message.id }}"
-                 data-message-created-at="{{ message.created_at|date:'c' }}"
+                 data-message-created-at="{{ message.created_at|date:'Y-m-d\TH:i:s.uP' }}"
                  {% if message.expires_at %}
                      data-message-expires-at="{{ message.expires_at|date:'c' }}"
                  {% endif %}>
@@ -118,7 +118,7 @@
         <article class="chat-message received-message"
                  data-chat-message
                  data-message-id="{{ message.id }}"
-                 data-message-created-at="{{ message.created_at|date:'c' }}"
+                 data-message-created-at="{{ message.created_at|date:'Y-m-d\TH:i:s.uP' }}"
                  {% if message.expires_at %}
                      data-message-expires-at="{{ message.expires_at|date:'c' }}"
                  {% endif %}>

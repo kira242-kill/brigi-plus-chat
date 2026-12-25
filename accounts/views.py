@@ -24,6 +24,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.conf import settings
 from django.http import JsonResponse
 from django.template.loader import render_to_string
+from django.http import HttpResponseNotAllowed
 from django.urls import reverse
 from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth import update_session_auth_hash, password_validation
@@ -839,7 +840,7 @@ def track_article_engagement(request, article_id):
 # ACCUEIL PUBLIC DE BRIGI + CHAT
 # ==========================================================
 
-def home_view(request):
+def home_view(request, immersive=False):
 
     # ==================================================
     # CONFIGURATION DES FILTRES DU FIL
@@ -1095,6 +1096,18 @@ def home_view(request):
     }
 
     # ==================================================
+    # MODE DÉCOUVERTE PLEIN ÉCRAN
+    # ==================================================
+
+    if immersive:
+        context['discovery_articles'] = articles
+        return render(
+            request,
+            'accounts/discovery.html',
+            context
+        )
+
+    # ==================================================
     # RÉPONSE AJAX
     # ==================================================
 
@@ -1124,6 +1137,12 @@ def home_view(request):
         context
     )
 
+# ==========================================================
+# FIL DÉCOUVERTE PLEIN ÉCRAN
+# ==========================================================
+
+def discovery_view(request):
+    return home_view(request, immersive=True)
 
 @login_required
 @active_account_required
@@ -3344,8 +3363,14 @@ def validate_status_media(media):
 
 @login_required
 @active_account_required
-@require_POST
 def create_status(request):
+    # Affichage du formulaire de création du statut.
+    if request.method == 'GET':
+        return render(request, 'accounts/create_status.html')
+
+    # Seules les requêtes POST sont autorisées pour publier.
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['GET', 'POST'])
 
     text = request.POST.get('text', '').strip()
     media = request.FILES.get('media')
@@ -4681,33 +4706,57 @@ def poll_private_messages(request, username):
     )
     mark_messages_read_for_user(conversation_query, request.user)
 
-    # Récupère les messages à partir de la date du dernier affiché.
+    # Récupère les nouveaux messages avec un curseur précis.
+    # La date et l'UUID permettent de départager les messages
+    # créés au même instant, sans en perdre.
+
     after_value = request.GET.get('after', '').strip()
+    after_id = request.GET.get('after_id', '').strip()
+
     after_datetime = None
+    after_uuid = None
 
     if after_value:
         from django.utils.dateparse import parse_datetime
+
         after_datetime = parse_datetime(after_value)
 
         if after_datetime and timezone.is_naive(after_datetime):
             after_datetime = timezone.make_aware(after_datetime)
 
+    if after_datetime and after_id:
+        from uuid import UUID
+
+        try:
+            after_uuid = UUID(after_id)
+        except (ValueError, TypeError):
+            after_uuid = None
+
     new_messages_query = conversation_query
 
-    if after_datetime:
+    if after_datetime and after_uuid:
+        new_messages_query = new_messages_query.filter(
+            Q(created_at__gt=after_datetime)
+            | Q(
+                created_at=after_datetime,
+                id__gt=after_uuid
+            )
+        )
+
+    elif after_datetime:
+        # Compatibilité avec les anciens curseurs incomplets.
         new_messages_query = new_messages_query.filter(
             created_at__gte=after_datetime
         )
 
-    # Limite les résultats pour éviter des réponses trop volumineuses.
+    # Récupère les 50 premiers messages en attente,
+    # dans l'ordre chronologique.
     new_messages = list(
         new_messages_query
         .select_related('sender', 'sender__profile')
         .prefetch_related('read_receipts__user')
-        .order_by('-created_at')[:50]
+        .order_by('created_at', 'id')[:50]
     )
-
-    new_messages.reverse()
 
     # Réutilise exactement le même rendu que l'historique initial.
     messages_html = ''.join(
@@ -4728,6 +4777,156 @@ def poll_private_messages(request, username):
         .filter(sender=request.user, recipient=other_user)
         .prefetch_related('read_receipts__user')
         .order_by('-created_at')[:50]
+    )
+
+    receipts = []
+
+    for message in own_messages:
+        readers = [
+            {
+                'username': receipt.user.username,
+                'read_at': timezone.localtime(
+                    receipt.read_at
+                ).strftime('%d/%m %H:%M')
+            }
+            for receipt in message.read_receipts.all()
+        ]
+
+        receipts.append({
+            'message_id': str(message.id),
+            'readers': readers,
+        })
+
+    return JsonResponse({
+        'ok': True,
+        'messages_html': messages_html,
+        'receipts': receipts,
+    })
+
+
+# ==========================================================
+# RÉCEPTION AUTOMATIQUE DES MESSAGES DE GROUPE — AJAX
+# ==========================================================
+
+@login_required
+@active_account_required
+@require_GET
+def poll_group_messages(request, group_id):
+    """Récupère les nouveaux messages d'un groupe."""
+
+    group = get_object_or_404(ChatGroup, id=group_id)
+
+    # Vérifie que l'utilisateur appartient toujours au groupe.
+    if not active_group_membership(group, request.user):
+        return JsonResponse(
+            {
+                'ok': False,
+                'error': 'Tu ne fais pas partie de ce groupe.'
+            },
+            status=403
+        )
+
+    # Récupère l'état personnel de la conversation.
+    conversation_state = ConversationState.objects.filter(
+        user=request.user,
+        group=group,
+        peer__isnull=True
+    ).first()
+
+    # Reconstruit la conversation en respectant les messages masqués.
+    conversation_query = Message.objects.filter(
+        group=group
+    ).exclude(
+        hidden_for_users__user=request.user
+    )
+
+    # Respecte l'effacement individuel de la conversation.
+    if conversation_state and conversation_state.cleared_at:
+        conversation_query = conversation_query.filter(
+            created_at__gt=conversation_state.cleared_at
+        )
+
+    # Supprime les messages expirés.
+    purge_expired_messages(conversation_query)
+
+    # Met à jour les informations de distribution et de lecture.
+    mark_messages_delivered(
+        conversation_query.exclude(sender=request.user)
+    )
+    mark_messages_read_for_user(
+        conversation_query,
+        request.user
+    )
+
+    # Récupère le curseur date + UUID transmis par le navigateur.
+    after_value = request.GET.get('after', '').strip()
+    after_id = request.GET.get('after_id', '').strip()
+
+    after_datetime = None
+    after_uuid = None
+
+    if after_value:
+        from django.utils.dateparse import parse_datetime
+
+        after_datetime = parse_datetime(after_value)
+
+        if after_datetime and timezone.is_naive(after_datetime):
+            after_datetime = timezone.make_aware(after_datetime)
+
+    if after_datetime and after_id:
+        from uuid import UUID
+
+        try:
+            after_uuid = UUID(after_id)
+        except (ValueError, TypeError):
+            after_uuid = None
+
+    new_messages_query = conversation_query
+
+    # Départage les messages ayant exactement la même date.
+    if after_datetime and after_uuid:
+        new_messages_query = new_messages_query.filter(
+            Q(created_at__gt=after_datetime)
+            | Q(
+                created_at=after_datetime,
+                id__gt=after_uuid
+            )
+        )
+
+    elif after_datetime:
+        # Compatibilité avec les curseurs incomplets.
+        new_messages_query = new_messages_query.filter(
+            created_at__gte=after_datetime
+        )
+
+    # Récupère les 50 premiers messages dans l'ordre chronologique.
+    new_messages = list(
+        new_messages_query
+        .select_related('sender', 'sender__profile')
+        .prefetch_related('read_receipts__user')
+        .order_by('created_at', 'id')[:50]
+    )
+
+    # Génère le HTML des nouveaux messages.
+    messages_html = ''.join(
+        render_to_string(
+            'accounts/partials/group_message_item.html',
+            {
+                'message': message,
+                'current_user': request.user,
+            },
+            request=request
+        )
+        for message in new_messages
+    )
+
+    # Actualise les accusés de lecture des messages envoyés
+    # par l'utilisateur connecté dans ce groupe.
+    own_messages = (
+        conversation_query
+        .filter(sender=request.user)
+        .prefetch_related('read_receipts__user')
+        .order_by('-created_at', '-id')[:50]
     )
 
     receipts = []

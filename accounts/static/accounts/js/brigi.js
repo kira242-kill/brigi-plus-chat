@@ -705,28 +705,39 @@ document.addEventListener('DOMContentLoaded', () => {
         pollingInProgress = true;
 
         try {
-            // Identifie le dernier message déjà présent dans la conversation.
+            // Récupère le dernier message selon la date et son UUID.
             const existingMessages = Array.from(
                 history.querySelectorAll('[data-chat-message]')
             );
 
-            const lastMessage = existingMessages.reduce(
-                (latest, message) => {
-                    const date = message.dataset.messageCreatedAt || '';
+            let lastCursor = null;
 
-                    if (!latest || date > latest) {
-                        return date;
-                    }
+            existingMessages.forEach((message) => {
+                const date = message.dataset.messageCreatedAt || '';
+                const id = (
+                    message.dataset.messageId || ''
+                ).toLowerCase();
 
-                    return latest;
-                },
-                ''
-            );
+                if (!date || !id) return;
 
+                if (
+                    !lastCursor ||
+                    date > lastCursor.date ||
+                    (
+                        date === lastCursor.date &&
+                        id > lastCursor.id
+                    )
+                ) {
+                    lastCursor = {date, id};
+                }
+            });
+
+            // Transmet les deux éléments du curseur au serveur.
             const url = new URL(pollUrl, window.location.origin);
 
-            if (lastMessage) {
-                url.searchParams.set('after', lastMessage);
+            if (lastCursor) {
+                url.searchParams.set('after', lastCursor.date);
+                url.searchParams.set('after_id', lastCursor.id);
             }
 
             const response = await fetch(url, {
@@ -849,4 +860,228 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Vérification automatique toutes les 4 secondes.
     window.setInterval(pollPrivateMessages, 4000);
+});
+
+
+// ==========================================================
+// RÉCEPTION AUTOMATIQUE DES MESSAGES DE GROUPE — AJAX
+// Interroge le serveur toutes les 4 secondes.
+// Actualise les messages et les accusés de lecture.
+// ==========================================================
+
+document.addEventListener('DOMContentLoaded', () => {
+
+    const history = document.querySelector(
+        '[data-chat-history][data-group-poll-url]'
+    );
+
+    // Cette fonctionnalité concerne uniquement les groupes.
+    if (!history) {
+        return;
+    }
+
+    const pollUrl = history.dataset.groupPollUrl;
+    let pollingInProgress = false;
+
+    async function pollGroupMessages() {
+
+        if (pollingInProgress || document.hidden) {
+            return;
+        }
+
+        pollingInProgress = true;
+
+        try {
+
+            // Recherche le dernier message selon la date et son UUID.
+            const existingMessages = Array.from(
+                history.querySelectorAll('[data-chat-message]')
+            );
+
+            let lastCursor = null;
+
+            existingMessages.forEach((message) => {
+
+                const date = message.dataset.messageCreatedAt || '';
+                const id = (
+                    message.dataset.messageId || ''
+                ).toLowerCase();
+
+                if (!date || !id) {
+                    return;
+                }
+
+                if (
+                    !lastCursor ||
+                    date > lastCursor.date ||
+                    (
+                        date === lastCursor.date &&
+                        id > lastCursor.id
+                    )
+                ) {
+                    lastCursor = {date, id};
+                }
+            });
+
+            // Prépare la requête AJAX.
+            const url = new URL(pollUrl, window.location.origin);
+
+            if (lastCursor) {
+                url.searchParams.set('after', lastCursor.date);
+                url.searchParams.set('after_id', lastCursor.id);
+            }
+
+            const response = await fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+
+            if (!data.ok) {
+                return;
+            }
+
+            // Vérifie si l'utilisateur est déjà en bas de l'historique.
+            const distanceFromBottom =
+                history.scrollHeight -
+                history.scrollTop -
+                history.clientHeight;
+
+            const shouldScroll = distanceFromBottom < 150;
+
+            // Insère les nouveaux messages sans doublons.
+            if (data.messages_html && data.messages_html.trim()) {
+
+                history.querySelector('.chat-empty')?.remove();
+
+                const temporaryContainer = document.createElement('div');
+                temporaryContainer.innerHTML = data.messages_html;
+
+                temporaryContainer.querySelectorAll(
+                    '[data-chat-message]'
+                ).forEach((message) => {
+
+                    const messageId = message.dataset.messageId;
+
+                    if (!messageId) {
+                        return;
+                    }
+
+                    const alreadyExists = Array.from(
+                        history.querySelectorAll('[data-message-id]')
+                    ).some((existing) => (
+                        existing.dataset.messageId === messageId
+                    ));
+
+                    if (alreadyExists) {
+                        return;
+                    }
+
+                    const row = message.closest('.chat-message-row');
+
+                    if (row) {
+                        history.appendChild(row);
+                    }
+                });
+
+                // Conserve le système d'expiration existant.
+                if (typeof brigiHideExpiredMessages === 'function') {
+                    brigiHideExpiredMessages();
+                }
+
+                // Descend uniquement si l'utilisateur était déjà en bas.
+                if (shouldScroll) {
+                    history.scrollTop = history.scrollHeight;
+                }
+            }
+
+            // Actualise les accusés de lecture des messages envoyés.
+            if (Array.isArray(data.receipts)) {
+
+                data.receipts.forEach((receiptData) => {
+
+                    const message = Array.from(
+                        history.querySelectorAll('[data-message-id]')
+                    ).find((item) => (
+                        item.dataset.messageId === receiptData.message_id
+                    ));
+
+                    if (!message) {
+                        return;
+                    }
+
+                    const receiptContainer = message.querySelector(
+                        '[data-group-receipts]'
+                    );
+
+                    const receiptSummary = message.querySelector(
+                        '.receipt-details summary'
+                    );
+
+                    if (!receiptContainer || !receiptSummary) {
+                        return;
+                    }
+
+                    const readers = Array.isArray(receiptData.readers)
+                        ? receiptData.readers
+                        : [];
+
+                    // Actualise le nombre de lectures.
+                    receiptSummary.textContent =
+                        `Lectures : ${readers.length}`;
+
+                    // Reconstruit la liste des lecteurs.
+                    receiptContainer.replaceChildren();
+
+                    if (readers.length > 0) {
+
+                        readers.forEach((reader) => {
+
+                            const line = document.createElement('small');
+
+                            line.textContent =
+                                `${reader.username} · ${reader.read_at}`;
+
+                            receiptContainer.appendChild(line);
+                        });
+
+                    } else {
+
+                        const line = document.createElement('small');
+
+                        line.textContent =
+                            'Aucune lecture enregistrée.';
+
+                        receiptContainer.appendChild(line);
+                    }
+                });
+            }
+
+        } catch (error) {
+
+            console.error(
+                'Erreur de réception automatique des messages de groupe :',
+                error
+            );
+
+        } finally {
+
+            pollingInProgress = false;
+        }
+    }
+
+    // Première vérification immédiate.
+    pollGroupMessages();
+
+    // Vérification automatique toutes les 4 secondes.
+    window.setInterval(pollGroupMessages, 4000);
+
 });

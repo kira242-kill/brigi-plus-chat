@@ -6,6 +6,9 @@ urlpatterns = [
     # Accueil de l'application
     path('', views.home_view, name='accounts_home'),
 
+    # Fil immersif plein écran
+    path('decouverte/', views.discovery_view, name='discovery'),
+
 
     path('feed/mode/', views.update_feed_mode, name='update_feed_mode'),
 
@@ -99,6 +102,7 @@ urlpatterns = [
     path('messages/<str:username>/send/', views.send_private_message, name='send_private_message'),
     path('messages/<str:username>/ephemeral-settings/', views.update_private_ephemeral_settings, name='update_private_ephemeral_settings'),
     path('groups/<uuid:group_id>/messages/send/', views.send_group_message, name='send_group_message'),
+    path('groups/<uuid:group_id>/messages/poll/', views.poll_group_messages, name='poll_group_messages'),
     path('groups/<uuid:group_id>/ephemeral-settings/', views.update_group_ephemeral_settings, name='update_group_ephemeral_settings'),
     path('messages/<uuid:message_id>/attachment/', views.download_message_attachment,  name='download_message_attachment'),
     path('messages/<uuid:message_id>/read/', views.mark_message_read, name='mark_message_read'),

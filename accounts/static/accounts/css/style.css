@@ -4306,3 +4306,44 @@ body.comments-modal-open {
         padding-right: 4px;
     }
 }
+
+
+/* =====================================================
+   AGRANDISSEMENT INTELLIGENT DES EMOJIS DANS LES MESSAGES
+   ===================================================== */
+
+/* Messages contenant uniquement 1 à 3 emojis */
+[data-message-content].message-emoji-large {
+    font-size: 44px;
+    line-height: 1.35;
+    letter-spacing: 2px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+/* Messages contenant uniquement 4 à 6 emojis */
+[data-message-content].message-emoji-medium {
+    font-size: 32px;
+    line-height: 1.4;
+    letter-spacing: 1px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+/* Galerie défilante horizontalement */
+.discovery-gallery {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+
+.discovery-gallery img {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    scroll-snap-align: start;
+}
