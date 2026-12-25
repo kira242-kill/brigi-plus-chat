@@ -97,6 +97,9 @@ urlpatterns = [
     path('groups/invitations/<uuid:invitation_id>/respond/', views.respond_group_invitation, name='respond_group_invitation'),
 
     # Messagerie privée et groupes
+    path('messages/', views.inbox_view, name='inbox'),
+    path('messages/unread-count/', views.unread_messages_count, name='unread_messages_count'),
+    
     path('messages/<str:username>/', views.private_conversation, name='private_conversation'),
     path('messages/<str:username>/poll/', views.poll_private_messages, name='poll_private_messages'),
     path('messages/<str:username>/send/', views.send_private_message, name='send_private_message'),
@@ -111,9 +114,7 @@ urlpatterns = [
     path('messages/<uuid:message_id>/preview/', views.message_attachment_preview, name='message_attachment_preview'),
     path('messages/<str:username>/clear/', views.clear_private_conversation, name='clear_private_conversation'),
     path('groups/<uuid:group_id>/clear/', views.clear_group_conversation, name='clear_group_conversation'),
-    path('messages/', views.inbox_view, name='inbox'),
-    path('messages/unread-count/', views.unread_messages_count, name='unread_messages_count'),
-
+   
 
     # Notifications
     path('notifications/', views.notification_list, name='notifications'),
