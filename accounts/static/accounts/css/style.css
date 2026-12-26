@@ -4347,3 +4347,160 @@ body.comments-modal-open {
     object-fit: contain;
     scroll-snap-align: start;
 }
+
+/* ==========================================================
+   BRIGI + CHAT — HEADER MOBILE COMPACT
+   La navigation principale reste dans la barre inférieure.
+   ========================================================== */
+
+@media (max-width: 760px) {
+
+    /* Réduire la hauteur du header */
+    :root {
+        --header-height: 52px;
+    }
+
+    .site-header {
+        min-height: 52px;
+    }
+
+    /* Empêcher les éléments de passer sur plusieurs lignes */
+    .header-inner {
+        min-height: 52px;
+        height: 52px;
+        width: calc(100% - 18px);
+        display: flex;
+        flex-wrap: nowrap !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+    }
+
+    /* Logo plus compact */
+    .brand {
+        gap: 6px;
+        flex-shrink: 0;
+    }
+
+    .brand-symbol {
+        width: 32px;
+        height: 32px;
+        font-size: 17px;
+        border-radius: 9px;
+    }
+
+    .brand-name {
+        font-size: 11px;
+        letter-spacing: 0.4px;
+    }
+
+    /* Afficher uniquement Notifications et Groupes en haut */
+    .desktop-navigation {
+        display: flex !important;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 2px;
+    }
+
+    .desktop-navigation .nav-link {
+        display: none;
+    }
+
+    .desktop-navigation .nav-link:nth-child(3),
+    .desktop-navigation .nav-link:nth-child(5) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 34px;
+        padding: 4px;
+        font-size: 0;
+        border-radius: 9px;
+    }
+
+    /* Icônes des deux accès conservés */
+    .desktop-navigation .nav-link:nth-child(3)::before {
+        content: "🔔";
+        font-size: 16px;
+    }
+
+    .desktop-navigation .nav-link:nth-child(5)::before {
+        content: "👥";
+        font-size: 16px;
+    }
+
+    /* Garder visible le compteur de notifications */
+    .desktop-navigation .notification-badge {
+        position: absolute;
+        top: -2px;
+        right: -2px;
+        font-size: 9px;
+        line-height: 1;
+    }
+
+    /* Le profil est déjà accessible en bas */
+    .header-user-profile {
+        display: none;
+    }
+
+    /* Réduire les commandes de thème */
+    .header-actions {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .theme-mode-button {
+        width: 32px;
+        height: 32px;
+    }
+
+    .theme-palette-select {
+        width: 62px;
+        min-height: 32px;
+        padding: 5px 3px;
+        font-size: 9px;
+    }
+
+    /* Déconnexion reste accessible dans le menu mobile */
+    .logout-form {
+        display: none;
+    }
+
+    /* Menu mobile plus petit */
+    .mobile-menu-button {
+        display: flex;
+        flex: 0 0 32px;
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        min-height: 32px;
+        padding: 7px;
+        gap: 4px;
+        border-radius: 9px;
+    }
+
+    /* Le menu déroulant reste utilisable */
+    #mobile-site-menu {
+        max-height: 75vh;
+        overflow-y: auto;
+    }
+}
+
+/* Très petits téléphones */
+@media (max-width: 380px) {
+
+    .brand-name {
+        display: none;
+    }
+
+    .theme-palette-select {
+        width: 57px;
+    }
+
+    .desktop-navigation .nav-link:nth-child(3),
+    .desktop-navigation .nav-link:nth-child(5) {
+        width: 29px;
+    }
+}
