@@ -246,6 +246,27 @@ def active_group_membership(group, user):
         user=user
     ).exists()
 
+def users_are_accepted_friends(user_one, user_two):
+    """
+    Vérifie que deux utilisateurs possèdent une amitié acceptée.
+
+    La demande peut avoir été envoyée dans l'un ou l'autre sens.
+    Une demande pending ou rejected ne donne aucun accès.
+    """
+
+    if not user_one.is_authenticated or not user_two.is_authenticated:
+        return False
+
+    if user_one.pk == user_two.pk:
+        return False
+
+    return Friendship.objects.filter(
+        status='accepted'
+    ).filter(
+        Q(requester=user_one, receiver=user_two)
+        | Q(requester=user_two, receiver=user_one)
+    ).exists()
+
 # ==========================================================
 # UTILISATEURS AUTORISÉS À CONSULTER LES STATUTS
 # ==========================================================
@@ -2719,6 +2740,19 @@ def download_message_attachment(request, message_id):
             or request.user.pk == message.recipient_id
         )
 
+        # L'accès aux pièces jointes privées exige aussi une amitié acceptée.
+        if is_authorized:
+            other_user = (
+                message.recipient
+                if message.sender_id == request.user.pk
+                else message.sender
+            )
+
+            is_authorized = users_are_accepted_friends(
+                request.user,
+                other_user
+            )
+
     # Cas 2 : message de groupe.
     # Seuls les membres du groupe peuvent télécharger.
     elif message.group_id is not None and message.recipient_id is None:
@@ -4005,11 +4039,35 @@ def _message_action_response(request, *, success, message, redirect_url=None, ex
 
 
 def _user_can_access_message(message, user):
-    """Vérifie que l'utilisateur participe à la conversation du message."""
+    """
+    Vérifie les droits d'accès à un message.
+
+    Groupe : appartenance active obligatoire.
+    Privé : participation à la conversation ET amitié acceptée.
+    """
+
     if message.group_id:
         return active_group_membership(message.group, user)
-    return user.pk in {message.sender_id, message.recipient_id}
 
+    # Vérification des participants à une conversation privée.
+    if message.recipient_id is not None:
+        is_participant = user.pk in {
+            message.sender_id,
+            message.recipient_id
+        }
+
+        if not is_participant:
+            return False
+
+        other_user = (
+            message.recipient
+            if message.sender_id == user.pk
+            else message.sender
+        )
+
+        return users_are_accepted_friends(user, other_user)
+
+    return False
 
 # ==========================================================
 # OUTILS DES MESSAGES ÉPHÉMÈRES
@@ -4256,6 +4314,11 @@ def update_private_ephemeral_settings(request, username):
     other_user = get_object_or_404(User, username=username)
     if other_user == request.user:
         return HttpResponseForbidden('Conversation invalide.')
+    
+    if not users_are_accepted_friends(request.user, other_user):
+        return HttpResponseForbidden(
+            "Tu dois être ami avec cet utilisateur pour modifier les paramètres de messagerie."
+        )
     setting = private_chat_settings(request.user, other_user)
     return update_ephemeral_setting(
         request, setting,
@@ -4399,6 +4462,12 @@ def send_private_message(request, username):
     if recipient == request.user:
         return HttpResponseForbidden('Tu ne peux pas t’envoyer un message à toi-même.')
 
+    # Seuls les amis ayant accepté la demande peuvent échanger des messages.
+    if not users_are_accepted_friends(request.user, recipient):
+        return HttpResponseForbidden(
+            "Tu dois attendre l'acceptation de la demande d'amitié avant d'envoyer un message."
+        )
+
     setting = private_chat_settings(request.user, recipient)
     message = create_conversation_message(
         request,
@@ -4458,6 +4527,15 @@ def mark_message_read(request, message_id):
 
     if not (is_private_recipient or is_group_member):
         return HttpResponseForbidden("Accès refusé.")
+    
+    # Une lecture privée nécessite une amitié acceptée.
+    if is_private_recipient and not users_are_accepted_friends(
+        request.user,
+        message.sender
+    ):
+        return HttpResponseForbidden(
+            "L'amitié doit être acceptée pour consulter ce message."
+        )
 
     # Un message déjà expiré ne peut plus être consulté.
     if message.expires_at and message.expires_at <= timezone.now():
@@ -4493,14 +4571,39 @@ def inbox_view(request):
     if active_filter not in {'all', 'unread', 'groups', 'contacts'}:
         active_filter = 'all'
 
-    purge_expired_messages(Message.objects.filter(expires_at__lte=timezone.now()))
-    mark_messages_delivered(Message.objects.filter(
-        recipient=request.user, delivered_at__isnull=True
-    ))
+    # Supprime les messages privés et collectifs expirés.
+    purge_expired_messages(
+        Message.objects.filter(expires_at__lte=timezone.now())
+    )
 
+    # Récupère uniquement les amitiés acceptées.
     friendships = Friendship.objects.filter(
-        Q(requester=request.user) | Q(receiver=request.user), status='accepted'
+        Q(requester=request.user) | Q(receiver=request.user),
+        status='accepted'
     ).select_related('requester__profile', 'receiver__profile')
+
+    # Identifiants des utilisateurs dont l'amitié est acceptée.
+    accepted_friend_ids = set()
+
+    for friendship in friendships:
+        contact_id = (
+            friendship.receiver_id
+            if friendship.requester_id == request.user.id
+            else friendship.requester_id
+        )
+        accepted_friend_ids.add(contact_id)
+
+    # Marque comme distribués uniquement les messages
+    # provenant d'amis dont la demande est acceptée.
+    mark_messages_delivered(
+        Message.objects.filter(
+            recipient=request.user,
+            sender_id__in=accepted_friend_ids,
+            delivered_at__isnull=True,
+            group__isnull=True
+        )
+    )
+
     contacts = []
     for friendship in friendships:
         contact = friendship.receiver if friendship.requester_id == request.user.id else friendship.requester
@@ -4518,24 +4621,46 @@ def inbox_view(request):
         state.peer_id: state.cleared_at
         for state in ConversationState.objects.filter(user=request.user, group__isnull=True)
     }
+    
     conversations_by_peer = {}
+
     for message in private_messages:
-        other_user = message.recipient if message.sender_id == request.user.id else message.sender
-        if not other_user or other_user.id in conversations_by_peer:
+
+        other_user = (
+            message.recipient
+            if message.sender_id == request.user.id
+            else message.sender
+        )
+
+        # Refuse toute conversation sans amitié acceptée.
+        if not other_user or other_user.id not in accepted_friend_ids:
             continue
+
+        # Une seule entrée par interlocuteur.
+        if other_user.id in conversations_by_peer:
+            continue
+
         cleared_at = state_by_peer.get(other_user.id)
+
         if cleared_at and message.created_at <= cleared_at:
             continue
+
         unread_count = Message.objects.filter(
-            sender=other_user, recipient=request.user, group__isnull=True
-        ).exclude(hidden_for_users__user=request.user).exclude(
+            sender=other_user,
+            recipient=request.user,
+            group__isnull=True
+        ).exclude(
+            hidden_for_users__user=request.user
+        ).exclude(
             read_receipts__user=request.user
         ).count()
+
         conversations_by_peer[other_user.id] = {
             'other_user': other_user,
             'last_message': message,
             'unread_count': unread_count,
         }
+
     conversations = list(conversations_by_peer.values())
 
     groups_queryset = ChatGroup.objects.filter(memberships__user=request.user).distinct().order_by('-created_at')
@@ -4593,6 +4718,19 @@ def unread_messages_count(request):
     user = request.user
     total_unread = 0
 
+    # Récupère les utilisateurs avec lesquels l'amitié est acceptée.
+    accepted_friendships = Friendship.objects.filter(
+        Q(requester=user) | Q(receiver=user),
+        status='accepted'
+    ).values_list('requester_id', 'receiver_id')
+
+    accepted_friend_ids = set()
+
+    for requester_id, receiver_id in accepted_friendships:
+        accepted_friend_ids.add(
+            receiver_id if requester_id == user.pk else requester_id
+        )
+
     # Exclure les messages expirés.
     active_messages = Message.objects.filter(
         Q(expires_at__isnull=True) | Q(expires_at__gt=now)
@@ -4610,7 +4748,8 @@ def unread_messages_count(request):
     # Compter les messages privés reçus et non lus.
     private_senders = active_messages.filter(
         recipient=user,
-        group__isnull=True
+        group__isnull=True,
+        sender_id__in=accepted_friend_ids
     ).exclude(
         hidden_for_users__user=user
     ).exclude(
@@ -4687,6 +4826,14 @@ def private_conversation(request, username):
     other_user = get_object_or_404(User, username=username)
     if other_user == request.user:
         return redirect('accueil')
+    
+    # Interdit l'ouverture d'une conversation sans amitié acceptée.
+    if not users_are_accepted_friends(request.user, other_user):
+        messages.warning(
+            request,
+            "Cette conversation est accessible uniquement entre amis acceptés."
+        )
+        return redirect('inbox')
 
     conversation_state = ConversationState.objects.filter(
         user=request.user, peer=other_user, group__isnull=True
@@ -4764,6 +4911,16 @@ def poll_private_messages(request, username):
         return JsonResponse(
             {'ok': False, 'error': 'Conversation invalide.'},
             status=400
+        )
+    
+    # Bloque également la récupération AJAX des messages privés.
+    if not users_are_accepted_friends(request.user, other_user):
+        return JsonResponse(
+            {
+                'ok': False,
+                'error': "L'amitié doit être acceptée pour accéder aux messages."
+            },
+            status=403
         )
 
     # Reconstruit la conversation en respectant les messages masqués.
@@ -5069,6 +5226,12 @@ def clear_private_conversation(request, username):
     other_user = get_object_or_404(User, username=username)
     if other_user == request.user:
         return HttpResponseForbidden('Conversation invalide.')
+    
+    if not users_are_accepted_friends(request.user, other_user):
+        return HttpResponseForbidden(
+            "Tu ne peux pas gérer une conversation sans amitié acceptée."
+        )
+
     state, _ = ConversationState.objects.get_or_create(
         user=request.user, peer=other_user, group=None
     )

@@ -14,7 +14,8 @@ from .models import (
     Profile,
     ChatGroup,
     GroupMembership,
-    Message
+    Message,
+    Friendship
 )
 
 from datetime import timedelta
@@ -65,6 +66,13 @@ class MessageAttachmentAccessTests(TestCase):
             self.outsider
         ):
             Profile.objects.get_or_create(user=user)
+        
+        # Autorise la messagerie privée entre l'expéditeur et le destinataire.
+        self.friendship = Friendship.objects.create(
+            requester=self.sender,
+            receiver=self.recipient,
+            status='accepted'
+        )
 
         # Crée un groupe dont l'expéditeur est le créateur.
         self.group = ChatGroup.objects.create(

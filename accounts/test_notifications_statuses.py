@@ -13,6 +13,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from unittest.mock import patch
+from django.core.files.storage import FileSystemStorage
+
 from .models import Notification, Profile, Status
 from .views import MAX_STATUS_IMAGE_SIZE, validate_status_media
 
@@ -138,6 +141,21 @@ class StatusRulesTests(TestCase):
         self.media_override = override_settings(MEDIA_ROOT=self.temp_media.name)
         self.media_override.enable()
         self.addCleanup(self._cleanup_media)
+
+                # Utilise un stockage local temporaire pendant les tests.
+        # Aucun média de test ne sera envoyé sur Cloudinary.
+        self.test_storage = FileSystemStorage(
+            location=self.temp_media.name
+        )
+
+        self.storage_patch = patch.object(
+            Status._meta.get_field("media"),
+            "storage",
+            self.test_storage
+        )
+
+        self.storage_patch.start()
+        self.addCleanup(self.storage_patch.stop)
 
         self.user = User.objects.create_user(
             username="status_owner",

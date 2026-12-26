@@ -253,13 +253,22 @@ class AuthenticatedCloudinaryStorage(Storage):
             raise NotImplementedError("Cloudinary n'a pas fourni la taille du media.")
         return int(content_length)
 
-    def delete(self, name):
-        self._configure_cloudinary()
-        public_id, resource_type, _ = self._asset_details(name)
-        result = cloudinary.uploader.destroy(
-            public_id,
-            resource_type=resource_type,
-            type=self.delivery_type,
-            invalidate=True,
-        )
-        return result.get("result") in {"ok", "not found"}
+        def delete(self, name):
+            """Supprime un média Cloudinary et signale tout échec."""
+            self._configure_cloudinary()
+            public_id, resource_type, _ = self._asset_details(name)
+
+            result = cloudinary.uploader.destroy(
+                public_id,
+                resource_type=resource_type,
+                type=self.delivery_type,
+                invalidate=True,
+            )
+
+            # Un fichier déjà absent ne nécessite aucune suppression.
+            if result.get("result") not in {"ok", "not found"}:
+                raise OSError(
+                    f"Echec de la suppression Cloudinary : {result}"
+                )
+
+            return True
