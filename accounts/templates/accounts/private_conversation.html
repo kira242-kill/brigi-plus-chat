@@ -109,14 +109,16 @@
 <section class="chat-shell private-chat-shell">
 
     <!-- EN-TÊTE DE CONVERSATION -->
-    <header class="chat-topbar">
+    <header class="chat-topbar private-chat-topbar">
 
         <a class="chat-back"
-           href="{% url 'inbox' %}"
-           aria-label="Retour à la messagerie">←</a>
+        href="{% url 'inbox' %}"
+        aria-label="Retour à la messagerie">
+            ←
+        </a>
 
         <a class="chat-contact"
-           href="{% url 'public_profile' other_user.username %}">
+        href="{% url 'public_profile' other_user.username %}">
 
             <span class="avatar-fallback">
                 {% if other_user.profile.photo %}
@@ -126,10 +128,8 @@
                 {% endif %}
             </span>
 
-            <span>
+            <span class="private-contact-info">
                 <strong>{{ other_user.username }}</strong>
-
-                <small>Conversation privée</small>
 
                 <small class="presence-widget"
                     data-presence-url="{% url 'presence_status' other_user.username %}"
@@ -138,40 +138,38 @@
                     Vérification de la présence...
                 </small>
             </span>
-
         </a>
 
         <div class="chat-header-tools">
 
             <a class="chat-profile-link"
-               href="{% url 'public_profile' other_user.username %}">
-                Profil
+            href="{% url 'public_profile' other_user.username %}"
+            title="Voir le profil"
+            aria-label="Voir le profil">
+                <span aria-hidden="true">♙</span>
             </a>
 
-            <!-- PARAMÈTRES ÉPHÉMÈRES -->
             <details class="ephemeral-settings">
-
-                <summary title="Paramètres des messages éphémères">
-                    ⏱ Éphémère
+                <summary title="Paramètres des messages éphémères"
+                        aria-label="Paramètres des messages éphémères">
+                    <span aria-hidden="true">⏱</span>
                 </summary>
 
                 <form method="POST"
-                      action="{% url 'update_private_ephemeral_settings' other_user.username %}"
-                      data-chat-settings-form>
+                    action="{% url 'update_private_ephemeral_settings' other_user.username %}"
+                    data-chat-settings-form>
 
                     {% csrf_token %}
 
                     <label class="ephemeral-switch">
-                        <input type="checkbox"
-                               name="enabled"
-                               {% if ephemeral_settings.enabled %}checked{% endif %}>
+                        <input type="checkbox" name="enabled" {% if ephemeral_settings.enabled %}checked{% endif %}>
                         Activer les messages éphémères
                     </label>
 
                     <label>
                         Déclenchement
                         <select name="start_mode">
-                            <option value="sent" {% if ephemeral_settings.start_mode == 'sent' %}selected{% endif %}>Dès l’envoi</option>
+                            <option value="sent" {% if ephemeral_settings.start_mode == 'sent' %}selected{% endif %}>Dès l'envoi</option>
                             <option value="received" {% if ephemeral_settings.start_mode == 'received' %}selected{% endif %}>Dès la réception</option>
                             <option value="read" {% if ephemeral_settings.start_mode == 'read' %}selected{% endif %}>Dès la lecture</option>
                         </select>
@@ -189,35 +187,29 @@
                         </select>
                     </label>
 
-                    <button class="btn btn-secondary" type="submit">
-                        Enregistrer
-                    </button>
+                    <button class="btn btn-secondary" type="submit">Enregistrer</button>
 
                     <small class="ephemeral-feedback" data-settings-feedback>
-                        Le réglage s’applique aux prochains messages.
+                        Le réglage s'applique aux prochains messages.
                     </small>
-
                 </form>
-
             </details>
 
-            <!-- EFFACER LA DISCUSSION -->
             <form method="POST"
-                  action="{% url 'clear_private_conversation' other_user.username %}"
-                  data-conversation-action="clear">
+                action="{% url 'clear_private_conversation' other_user.username %}"
+                data-conversation-action="clear">
 
                 {% csrf_token %}
 
                 <button class="chat-clear-button"
                         type="submit"
-                        title="Effacer cette discussion pour moi">
-                    Effacer
+                        title="Effacer cette discussion pour moi"
+                        aria-label="Effacer cette discussion pour moi">
+                    <span aria-hidden="true">🗑</span>
                 </button>
-
             </form>
 
         </div>
-
     </header>
 
 

@@ -4595,7 +4595,7 @@ body.comments-modal-open {
 
 /* Bulle reçue */
 .private-chat-shell .received-message {
-    align-self: flex-end;
+    align-self: flex-start;
     color: #eaf2ff;
     background: #26364d;
     border-bottom-left-radius: 4px;
@@ -4644,7 +4644,7 @@ body.comments-modal-open {
     overflow: hidden;
 }
 
-/* Menu des actions, à l'extérieur de la bulle */
+/* Menu des actions des messages privés */
 .private-chat-shell .message-actions {
     position: relative;
     flex: 0 0 auto;
@@ -4657,23 +4657,44 @@ body.comments-modal-open {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 25px;
-    height: 30px;
+    width: 30px;
+    height: 34px;
+    border-radius: 9px;
     cursor: pointer;
     list-style: none;
     color: var(--text-muted);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.private-chat-shell .message-actions summary:hover {
+    background: var(--surface);
+    color: var(--text-main);
 }
 
 .private-chat-shell .message-actions summary::-webkit-details-marker {
     display: none;
 }
 
+/* Panneau fixé à l'écran pour éviter le découpage par l'historique */
+/* Menu positionné par JavaScript près du bouton ⋮ */
 .private-chat-shell .message-actions-menu {
-    position: absolute;
-    z-index: 20;
-    top: 100%;
-    right: 0;
-    min-width: 175px;
+    position: fixed;
+    z-index: 2000;
+
+    /* La position exacte sera calculée par JavaScript */
+    top: 0;
+    left: 0;
+    right: auto;
+    bottom: auto;
+
+    visibility: hidden;
+
+    width: min(230px, calc(100vw - 24px));
+    max-height: 55dvh;
+    overflow-y: auto;
+
     padding: 8px;
     border: 1px solid var(--panel-border);
     border-radius: 12px;
@@ -4681,47 +4702,260 @@ body.comments-modal-open {
     box-shadow: var(--shadow);
 }
 
-/* Pièces jointes */
-.private-chat-shell .attachment-link {
-    display: inline-block;
+/* Actions dans le panneau */
+.private-chat-shell .message-actions-menu form {
+    display: block;
+    width: 100%;
+    margin: 0;
+}
+
+.private-chat-shell .message-actions-menu button,
+.private-chat-shell .message-edit-details > summary {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-main);
+    text-align: left;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.private-chat-shell .message-actions-menu button:hover,
+.private-chat-shell .message-edit-details > summary:hover {
+    background: var(--surface);
+}
+
+.private-chat-shell .message-actions-menu .message-danger-action {
+    color: #ef4444;
+}
+
+.private-chat-shell .message-edit-details form {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.private-chat-shell .message-edit-details textarea {
+    width: 100%;
+    min-width: 0;
+    resize: vertical;
+}
+
+/* =====================================================
+   EN-TÊTES COMPACTS DES CONVERSATIONS
+===================================================== */
+
+.private-chat-shell .chat-topbar,
+.group-chat-shell .chat-topbar {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 54px;
+    padding: 7px 12px;
+}
+
+.private-chat-shell .chat-contact {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    gap: 9px;
+    min-width: 0;
+    text-decoration: none;
+}
+
+.private-chat-shell .private-contact-info,
+.group-chat-shell .chat-contact-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+}
+
+.private-chat-shell .private-contact-info strong,
+.group-chat-shell .chat-contact-text strong {
+    overflow: hidden;
+    color: var(--text-main);
+    font-size: 14px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.private-chat-shell .private-contact-info small,
+.group-chat-shell .chat-contact-text small {
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.private-chat-shell .chat-header-tools {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 5px;
+}
+
+.private-chat-shell .chat-header-tools > a,
+.private-chat-shell .chat-header-tools > form > button,
+.private-chat-shell .ephemeral-settings > summary,
+.group-chat-shell .chat-topbar > .ephemeral-settings > summary,
+.group-chat-shell .chat-topbar > form > button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 19px;
+    cursor: pointer;
+    text-decoration: none;
+    list-style: none;
+}
+
+.private-chat-shell .chat-header-tools > a:hover,
+.private-chat-shell .chat-header-tools > form > button:hover,
+.private-chat-shell .ephemeral-settings > summary:hover,
+.group-chat-shell .chat-topbar > .ephemeral-settings > summary:hover,
+.group-chat-shell .chat-topbar > form > button:hover {
+    background: var(--surface);
+}
+
+.private-chat-shell .ephemeral-settings > summary::-webkit-details-marker,
+.group-chat-shell .ephemeral-settings > summary::-webkit-details-marker {
+    display: none;
+}
+
+.private-chat-shell .chat-header-tools form,
+.group-chat-shell .chat-topbar > form {
+    margin: 0;
+}
+
+.private-chat-shell .ephemeral-settings,
+.group-chat-shell .chat-topbar > .ephemeral-settings {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.private-chat-shell .ephemeral-settings form,
+.group-chat-shell .ephemeral-settings form {
+    position: absolute;
+    z-index: 1100;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(290px, calc(100vw - 24px));
+    max-height: 65dvh;
+    overflow-y: auto;
+    padding: 14px;
+    border: 1px solid var(--panel-border);
+    border-radius: 13px;
+    background: var(--surface-strong);
+    box-shadow: var(--shadow);
+}
+
+.group-chat-shell .chat-topbar {
+    gap: 9px;
+}
+
+.group-chat-shell .chat-contact-text {
+    flex: 1 1 auto;
+}
+
+.group-chat-shell .group-avatar {
+    flex: 0 0 auto;
+}
+
+@media (max-width: 600px) {
+    .private-chat-shell .chat-topbar,
+    .group-chat-shell .chat-topbar {
+        gap: 6px;
+        min-height: 50px;
+        padding: 6px 8px;
+    }
+
+    .private-chat-shell .chat-header-tools {
+        gap: 2px;
+    }
+
+    .private-chat-shell .chat-header-tools > a,
+    .private-chat-shell .chat-header-tools > form > button,
+    .private-chat-shell .ephemeral-settings > summary,
+    .group-chat-shell .chat-topbar > .ephemeral-settings > summary,
+    .group-chat-shell .chat-topbar > form > button {
+        width: 32px;
+        height: 34px;
+        font-size: 17px;
+    }
+}
+
+/* =====================================================
+   PIÈCES JOINTES DES MESSAGES PRIVÉS ET DES GROUPES
+===================================================== */
+
+.private-chat-shell .attachment-link,
+.group-chat-shell .attachment-link {
+    display: inline-flex;
+    align-items: center;
     max-width: 100%;
-    margin-top: 6px;
+    margin-top: 8px;
+    padding: 9px 12px;
     overflow-wrap: anywhere;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text-main);
+    text-decoration: none;
 }
 
-/* Mode clair */
-html[data-mode="light"] .private-chat-shell .received-message {
-    color: #172033;
+.private-chat-shell .attachment-link:hover,
+.group-chat-shell .attachment-link:hover {
+    filter: brightness(1.08);
+}
+
+/* =====================================================
+   MODE CLAIR : BULLES DES CONVERSATIONS PRIVÉES
+===================================================== */
+
+/* Messages envoyés : conserver le dégradé bleu */
+html[data-mode="light"] .private-chat-shell .chat-message.own-message {
+    background: linear-gradient(135deg, #2563eb, #0891b2);
+    color: #ffffff;
+}
+
+/* Messages reçus : fond blanc et texte sombre */
+html[data-mode="light"] .private-chat-shell .chat-message.received-message {
     background: #ffffff;
+    color: #172033;
+    border: 1px solid rgba(71, 85, 105, 0.15);
 }
 
-html[data-mode="light"] .private-chat-shell .private-message-footer {
-    color: #64748b;
-}
-
+/* Nom de l'expéditeur */
 html[data-mode="light"] .private-chat-shell .private-message-sender {
     color: #0369a1;
 }
 
-/* Adaptation mobile */
-@media (max-width: 600px) {
-    .private-chat-shell .chat-message {
-        max-width: 78%;
-        padding: 8px 10px 6px;
-        font-size: 14px;
-    }
+/* Heure et informations secondaires */
+html[data-mode="light"] .private-chat-shell .private-message-footer {
+    color: #64748b;
+}
 
-    .private-chat-shell .chat-message-row {
-        gap: 4px;
-    }
+/* Accusés de lecture */
+html[data-mode="light"] .private-chat-shell .read-receipts {
+    color: #64748b;
+}
 
-    .private-chat-shell .chat-message-avatar {
-        flex-basis: 26px;
-        width: 26px;
-        height: 26px;
-    }
-
-    .private-chat-shell .message-actions summary {
-        width: 22px;
-    }
+/* Liens des pièces jointes */
+html[data-mode="light"] .private-chat-shell .attachment-link {
+    background: #f1f5f9;
+    color: #172033;
+    border-color: #cbd5e1;
 }

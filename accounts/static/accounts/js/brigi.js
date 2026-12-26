@@ -219,6 +219,19 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Ferme les menus lorsque l'historique défile.
+document.addEventListener('scroll', (event) => {
+    if (!event.target.closest?.('[data-chat-history]')) {
+        return;
+    }
+
+    document.querySelectorAll(
+        '.private-chat-shell .message-actions[open]'
+    ).forEach((menu) => {
+        menu.open = false;
+    });
+}, true);
+
 // ==========================================================
 // THÈMES SANS RECHARGER LA PAGE
 // Le contenu en cours de rédaction reste dans les champs.
@@ -402,6 +415,113 @@ document.addEventListener('submit', async (event) => {
     } finally {
         if (button) button.disabled = false;
     }
+});
+
+// ==========================================================
+// POSITIONNEMENT INTELLIGENT DES MENUS D'ACTIONS DES MESSAGES
+// ==========================================================
+
+document.addEventListener('toggle', (event) => {
+    const details = event.target;
+
+    // Ne concerne que les menus des messages privés.
+    if (
+        !details.matches ||
+        !details.matches('.private-chat-shell .message-actions')
+    ) {
+        return;
+    }
+
+    // Si le menu vient de se fermer, rien à repositionner.
+    if (!details.open) return;
+
+    // Ferme les autres menus éventuellement ouverts.
+    document.querySelectorAll(
+        '.private-chat-shell .message-actions[open]'
+    ).forEach((otherMenu) => {
+        if (otherMenu !== details) {
+            otherMenu.open = false;
+        }
+    });
+
+    const summary = details.querySelector('summary');
+    const menu = details.querySelector('.message-actions-menu');
+
+    if (!summary || !menu) return;
+
+    // Attend que le navigateur affiche le menu avant de mesurer.
+    window.requestAnimationFrame(() => {
+        if (!details.open) return;
+
+        const buttonRect = summary.getBoundingClientRect();
+
+        // Force un positionnement indépendant de l'historique.
+        menu.style.position = 'fixed';
+        menu.style.left = '0px';
+        menu.style.top = '0px';
+        menu.style.right = 'auto';
+        menu.style.bottom = 'auto';
+        menu.style.visibility = 'hidden';
+
+        const menuRect = menu.getBoundingClientRect();
+
+        const margin = 8;
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+
+        // Empêche le menu de dépasser horizontalement.
+        const left = Math.max(
+            margin,
+            Math.min(
+                buttonRect.right - menuRect.width,
+                viewportWidth - menuRect.width - margin
+            )
+        );
+
+        // Choisit le côté vertical offrant le plus de place.
+        const spaceBelow = viewportHeight - buttonRect.bottom - margin;
+        const spaceAbove = buttonRect.top - margin;
+
+        const openBelow =
+            menuRect.height <= spaceBelow ||
+            spaceBelow >= spaceAbove;
+
+        const availableSpace = openBelow
+            ? spaceBelow
+            : spaceAbove;
+
+        const maxHeight = Math.max(
+            1,
+            Math.min(360, availableSpace)
+        );
+
+        menu.style.maxHeight = `${maxHeight}px`;
+        menu.style.overflowY = 'auto';
+
+        // Mesure à nouveau après la limitation de hauteur.
+        const finalHeight = menu.getBoundingClientRect().height;
+
+        const top = openBelow
+            ? buttonRect.bottom
+            : buttonRect.top - finalHeight;
+
+        menu.style.left = `${left}px`;
+        menu.style.top = `${Math.max(
+            margin,
+            Math.min(top, viewportHeight - finalHeight - margin)
+        )}px`;
+
+        menu.style.visibility = 'visible';
+    });
+}, true);
+
+// Ferme le menu ouvert lorsque la fenêtre change de dimensions.
+window.addEventListener('resize', () => {
+    document.querySelectorAll(
+        '.private-chat-shell .message-actions[open]'
+    ).forEach((menu) => {
+        menu.open = false;
+    });
 });
 
 // Onglets Messages / Médias / Documents dans un groupe.

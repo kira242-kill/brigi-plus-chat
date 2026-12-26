@@ -130,96 +130,69 @@
 
     <section class="chat-shell group-chat-shell">
 
-        <!-- EN-TÊTE DU GROUPE -->
+        <!-- EN-TÊTE COMPACT DU GROUPE -->
         <header class="chat-topbar">
 
             <a class="chat-back mobile-only"
-               href="{% url 'inbox' %}">
+            href="{% url 'inbox' %}"
+            aria-label="Retour à la messagerie">
                 ←
             </a>
 
-            <span class="group-avatar">♧</span>
+            <span class="group-avatar" aria-hidden="true">♧</span>
 
             <span class="chat-contact-text">
                 <strong>{{ group.name }}</strong>
                 <small>{{ members.count }} membre(s)</small>
             </span>
 
-
-            <!-- PARAMÈTRES ÉPHÉMÈRES -->
+            <!-- PARAMÈTRES DES MESSAGES ÉPHÉMÈRES -->
             <details class="ephemeral-settings">
 
-                <summary title="Paramètres des messages éphémères">
-                    ⏱ Éphémère
+                <summary title="Paramètres des messages éphémères"
+                        aria-label="Paramètres des messages éphémères">
+                    <span aria-hidden="true">⏱</span>
                 </summary>
 
                 <form method="POST"
-                      action="{% url 'update_group_ephemeral_settings' group.id %}"
-                      data-chat-settings-form>
+                    action="{% url 'update_group_ephemeral_settings' group.id %}"
+                    data-chat-settings-form>
 
                     {% csrf_token %}
 
                     <label class="ephemeral-switch">
-
                         <input
                             type="checkbox"
                             name="enabled"
                             {% if ephemeral_settings.enabled %}checked{% endif %}
                         >
-
                         Activer les messages éphémères
-
                     </label>
 
                     <label>
                         Déclenchement
-
                         <select name="start_mode">
-
                             <option value="sent" {% if ephemeral_settings.start_mode == 'sent' %}selected{% endif %}>
-                                Dès l’envoi
+                                Dès l'envoi
                             </option>
-
                             <option value="received" {% if ephemeral_settings.start_mode == 'received' %}selected{% endif %}>
                                 Dès la réception
                             </option>
-
                             <option value="read" {% if ephemeral_settings.start_mode == 'read' %}selected{% endif %}>
                                 Dès la lecture
                             </option>
-
                         </select>
                     </label>
 
                     <label>
                         Durée par défaut
-
                         <select name="duration_seconds">
-
-                            <option value="30" {% if ephemeral_settings.duration_seconds == 30 %}selected{% endif %}>
-                                30 secondes
-                            </option>
-
-                            <option value="60" {% if ephemeral_settings.duration_seconds == 60 %}selected{% endif %}>
-                                1 minute
-                            </option>
-
-                            <option value="300" {% if ephemeral_settings.duration_seconds == 300 %}selected{% endif %}>
-                                5 minutes
-                            </option>
-
-                            <option value="3600" {% if ephemeral_settings.duration_seconds == 3600 %}selected{% endif %}>
-                                1 heure
-                            </option>
-
-                            <option value="86400" {% if ephemeral_settings.duration_seconds == 86400 %}selected{% endif %}>
-                                24 heures
-                            </option>
-
-                            <option value="604800" {% if ephemeral_settings.duration_seconds == 604800 %}selected{% endif %}>
-                                7 jours
-                            </option>
-
+                            <option value="30" {% if ephemeral_settings.duration_seconds == 30 %}selected{% endif %}>30 secondes</option>
+                            <option value="60" {% if ephemeral_settings.duration_seconds == 60 %}selected{% endif %}>1 minute</option>
+                            <option value="300" {% if ephemeral_settings.duration_seconds == 300 %}selected{% endif %}>5 minutes</option>
+                            <option value="3600" {% if ephemeral_settings.duration_seconds == 3600 %}selected{% endif %}>1 heure</option>
+                            <option value="86400" {% if ephemeral_settings.duration_seconds == 86400 %}selected{% endif %}>24 heures</option>
+                            <option value="604800" {% if ephemeral_settings.duration_seconds == 604800 %}selected{% endif %}>7 jours</option>
                         </select>
                     </label>
 
@@ -228,31 +201,29 @@
                     </button>
 
                     <small class="ephemeral-feedback" data-settings-feedback>
-                        Le réglage s’applique aux prochains messages.
+                        Le réglage s'applique aux prochains messages.
                     </small>
 
                 </form>
-
             </details>
-
 
             <!-- EFFACER LA DISCUSSION -->
             <form method="POST"
-                  action="{% url 'clear_group_conversation' group.id %}"
-                  data-conversation-action="clear">
+                action="{% url 'clear_group_conversation' group.id %}"
+                data-conversation-action="clear">
 
                 {% csrf_token %}
 
                 <button class="chat-clear-button"
                         type="submit"
-                        title="Effacer cette discussion pour moi">
-                    Effacer
+                        title="Effacer cette discussion pour moi"
+                        aria-label="Effacer cette discussion pour moi">
+                    <span aria-hidden="true">🗑</span>
                 </button>
 
             </form>
 
         </header>
-
 
         <!-- ==================================================
              ONGLETS MESSAGES / MÉDIAS / DOCUMENTS
