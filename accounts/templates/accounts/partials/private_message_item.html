@@ -1,6 +1,7 @@
+
 {% if message.sender_id == current_user.id %}
 
-    <!-- MESSAGE ENVOYÉ PAR L'UTILISATEUR CONNECTÉ -->
+    <!-- Ligne du message envoyé -->
     <div class="chat-message-row own-message-row">
 
         <article class="chat-message own-message"
@@ -10,11 +11,6 @@
                  {% if message.expires_at %}
                      data-message-expires-at="{{ message.expires_at|date:'c' }}"
                  {% endif %}>
-
-            <div class="chat-message-header">
-                <strong>Vous · {{ message.sender.username }}</strong>
-                <small>{{ message.created_at|date:"d/m H:i" }}</small>
-            </div>
 
             {% if message.ephemeral_duration_seconds %}
                 <small class="ephemeral-badge">
@@ -39,56 +35,61 @@
                 </small>
             {% endif %}
 
-            <div class="read-receipts">
-                {% for receipt in message.read_receipts.all %}
-                    <small>
-                        Lu par {{ receipt.user.username }}
-                        · {{ receipt.read_at|date:"d/m H:i" }}
-                    </small>
-                {% empty %}
-                    <small>Envoyé · pas encore lu</small>
-                {% endfor %}
+            <div class="private-message-footer">
+                <small>{{ message.created_at|date:"H:i" }}</small>
+
+                <div class="read-receipts">
+                    {% for receipt in message.read_receipts.all %}
+                        <small>
+                            Lu par {{ receipt.user.username }}
+                            · {{ receipt.read_at|date:"d/m H:i" }}
+                        </small>
+                    {% empty %}
+                        <small>Envoyé · pas encore lu</small>
+                    {% endfor %}
+                </div>
             </div>
 
-            <details class="message-actions">
-                <summary aria-label="Actions du message">⋯</summary>
-
-                <div class="message-actions-menu">
-
-                    {% if message.content %}
-                        <details class="message-edit-details">
-                            <summary>Modifier</summary>
-
-                            <form method="POST"
-                                  action="{% url 'edit_message' message.id %}"
-                                  data-message-action="edit">
-                                {% csrf_token %}
-
-                                <textarea name="content"
-                                          rows="3"
-                                          required>{{ message.content }}</textarea>
-
-                                <button class="btn btn-secondary" type="submit">
-                                    Enregistrer
-                                </button>
-                            </form>
-                        </details>
-                    {% endif %}
-
-                    <form method="POST"
-                          action="{% url 'hide_message_for_me' message.id %}"
-                          data-message-action="hide">
-                        {% csrf_token %}
-
-                        <button type="submit" class="message-danger-action">
-                            Supprimer pour moi
-                        </button>
-                    </form>
-
-                </div>
-            </details>
-
         </article>
+
+        <!-- Menu indépendant de la bulle -->
+        <details class="message-actions">
+            <summary aria-label="Actions du message">⋯</summary>
+
+            <div class="message-actions-menu">
+
+                {% if message.content %}
+                    <details class="message-edit-details">
+                        <summary>Modifier</summary>
+
+                        <form method="POST"
+                              action="{% url 'edit_message' message.id %}"
+                              data-message-action="edit">
+                            {% csrf_token %}
+
+                            <textarea name="content"
+                                      rows="3"
+                                      required>{{ message.content }}</textarea>
+
+                            <button class="btn btn-secondary" type="submit">
+                                Enregistrer
+                            </button>
+                        </form>
+                    </details>
+                {% endif %}
+
+                <form method="POST"
+                      action="{% url 'hide_message_for_me' message.id %}"
+                      data-message-action="hide">
+                    {% csrf_token %}
+
+                    <button type="submit" class="message-danger-action">
+                        Supprimer pour moi
+                    </button>
+                </form>
+
+            </div>
+        </details>
 
         <span class="chat-message-avatar own-message-avatar">
             {% if current_user.profile.photo %}
@@ -103,7 +104,7 @@
 
 {% else %}
 
-    <!-- MESSAGE REÇU -->
+    <!-- Ligne du message reçu -->
     <div class="chat-message-row received-message-row">
 
         <span class="chat-message-avatar received-message-avatar">
@@ -123,10 +124,9 @@
                      data-message-expires-at="{{ message.expires_at|date:'c' }}"
                  {% endif %}>
 
-            <div class="chat-message-header">
-                <strong>{{ message.sender.username }}</strong>
-                <small>{{ message.created_at|date:"d/m H:i" }}</small>
-            </div>
+            <small class="private-message-sender">
+                {{ message.sender.username }}
+            </small>
 
             {% if message.ephemeral_duration_seconds %}
                 <small class="ephemeral-badge">
@@ -151,23 +151,28 @@
                 </small>
             {% endif %}
 
-            <details class="message-actions">
-                <summary aria-label="Actions du message">⋯</summary>
-
-                <div class="message-actions-menu">
-                    <form method="POST"
-                          action="{% url 'hide_message_for_me' message.id %}"
-                          data-message-action="hide">
-                        {% csrf_token %}
-
-                        <button type="submit" class="message-danger-action">
-                            Supprimer pour moi
-                        </button>
-                    </form>
-                </div>
-            </details>
+            <div class="private-message-footer">
+                <small>{{ message.created_at|date:"H:i" }}</small>
+            </div>
 
         </article>
+
+        <!-- Menu indépendant de la bulle -->
+        <details class="message-actions">
+            <summary aria-label="Actions du message">⋯</summary>
+
+            <div class="message-actions-menu">
+                <form method="POST"
+                      action="{% url 'hide_message_for_me' message.id %}"
+                      data-message-action="hide">
+                    {% csrf_token %}
+
+                    <button type="submit" class="message-danger-action">
+                        Supprimer pour moi
+                    </button>
+                </form>
+            </div>
+        </details>
 
     </div>
 

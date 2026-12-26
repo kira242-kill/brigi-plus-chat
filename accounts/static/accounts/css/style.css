@@ -4544,3 +4544,184 @@ body.comments-modal-open {
         max-width: 46px;
     }
 }
+
+
+/* ==========================================================
+   BRIGI PLUS — BULLES WHATSAPP POUR LES MESSAGES PRIVÉS
+   ========================================================== */
+
+/* Organisation des lignes */
+.private-chat-shell .chat-message-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+    margin: 4px 0;
+}
+
+/* Alignement des messages envoyés */
+.private-chat-shell .own-message-row {
+    justify-content: flex-end;
+}
+
+/* Alignement des messages reçus */
+.private-chat-shell .received-message-row {
+    justify-content: flex-start;
+}
+
+/* Base des bulles privées */
+.private-chat-shell .chat-message {
+    display: flex;
+    flex-direction: column;
+    width: fit-content;
+    min-width: 45px;
+    max-width: min(68%, 520px);
+    padding: 9px 12px 7px;
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.12);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+/* Bulle envoyée */
+.private-chat-shell .own-message {
+    align-self: flex-end;
+    color: #ffffff;
+    background: linear-gradient(135deg, #2563eb, #0891b2);
+    border-bottom-right-radius: 4px;
+}
+
+/* Bulle reçue */
+.private-chat-shell .received-message {
+    align-self: flex-end;
+    color: #eaf2ff;
+    background: #26364d;
+    border-bottom-left-radius: 4px;
+}
+
+/* Texte du message */
+.private-chat-shell .chat-message p {
+    margin: 2px 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Nom de l'expéditeur */
+.private-chat-shell .private-message-sender {
+    margin-bottom: 4px;
+    color: #67e8f9;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* Pied de la bulle : heure et accusés */
+.private-chat-shell .private-message-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 5px;
+    margin-top: 5px;
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.private-chat-shell .read-receipts {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+/* Avatars */
+.private-chat-shell .chat-message-avatar {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    overflow: hidden;
+}
+
+/* Menu des actions, à l'extérieur de la bulle */
+.private-chat-shell .message-actions {
+    position: relative;
+    flex: 0 0 auto;
+    margin: 0 0 4px;
+    border: none;
+    font-size: 18px;
+}
+
+.private-chat-shell .message-actions summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 25px;
+    height: 30px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--text-muted);
+}
+
+.private-chat-shell .message-actions summary::-webkit-details-marker {
+    display: none;
+}
+
+.private-chat-shell .message-actions-menu {
+    position: absolute;
+    z-index: 20;
+    top: 100%;
+    right: 0;
+    min-width: 175px;
+    padding: 8px;
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    background: var(--surface-strong);
+    box-shadow: var(--shadow);
+}
+
+/* Pièces jointes */
+.private-chat-shell .attachment-link {
+    display: inline-block;
+    max-width: 100%;
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+}
+
+/* Mode clair */
+html[data-mode="light"] .private-chat-shell .received-message {
+    color: #172033;
+    background: #ffffff;
+}
+
+html[data-mode="light"] .private-chat-shell .private-message-footer {
+    color: #64748b;
+}
+
+html[data-mode="light"] .private-chat-shell .private-message-sender {
+    color: #0369a1;
+}
+
+/* Adaptation mobile */
+@media (max-width: 600px) {
+    .private-chat-shell .chat-message {
+        max-width: 78%;
+        padding: 8px 10px 6px;
+        font-size: 14px;
+    }
+
+    .private-chat-shell .chat-message-row {
+        gap: 4px;
+    }
+
+    .private-chat-shell .chat-message-avatar {
+        flex-basis: 26px;
+        width: 26px;
+        height: 26px;
+    }
+
+    .private-chat-shell .message-actions summary {
+        width: 22px;
+    }
+}
